@@ -22,6 +22,7 @@ from .log import formatar_tamanho, get_logger
 
 MB = 1_000_000
 LIMITE_PADRAO_MB = 10.0
+MARGEM_PADRAO_PCT = 10.0  # mira 10% abaixo do limite (9 MB para 10 MB)
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ def comprimir(
     tamanho_original = origem.stat().st_size
 
     log.info("Arquivo: %s", origem)
-    log.info("Tamanho original: %s (limite: %s)", formatar_tamanho(tamanho_original), formatar_tamanho(limite))
+    log.info("Tamanho original: %s (máximo desejado: %s)", formatar_tamanho(tamanho_original), formatar_tamanho(limite))
 
     with pymupdf.open(origem) as doc:
         if doc.needs_pass:

@@ -63,3 +63,20 @@ def test_fluxo_completo_so_comprime_quando_basta(pdf_escaneado):
     r = processar(pdf, limite_mb=pdf.stat().st_size / 1_000_000 / 2)
     assert r.divisao is None
     assert r.arquivos == [pdf.parent / "processo_comprimido.pdf"]
+
+
+def test_margem_de_seguranca_mira_abaixo_do_limite(pdf_escaneado):
+    pdf = pdf_escaneado(6)
+    r = processar(pdf, limite_mb=0.4, margem_pct=25)  # alvo: 0,3 MB
+    assert all(a.stat().st_size <= 300_000 for a in r.arquivos)
+
+
+def test_margem_padrao_e_10_por_cento(pdf_escaneado):
+    pdf = pdf_escaneado(6)
+    r = processar(pdf, limite_mb=0.4)
+    assert all(a.stat().st_size <= 360_000 for a in r.arquivos)
+
+
+def test_margem_invalida(pdf_escaneado):
+    with pytest.raises(ValueError, match="margem"):
+        processar(pdf_escaneado(1), limite_mb=10, margem_pct=100)

@@ -3,6 +3,10 @@
 Programa para Windows que deixa PDFs dentro do limite de tamanho dos sistemas de
 peticionamento eletrônico (padrão: **10 MB**, ajustável).
 
+Por segurança, o app não mira no limite exato: por padrão os arquivos gerados ficam com
+no máximo **9 MB** (margem de 10%, ajustável), porque alguns sistemas contam o tamanho
+de forma diferente e um arquivo de 9,9 MB pode ser recusado.
+
 ## O que ele faz
 
 1. **Comprime** o PDF em níveis progressivos e para no primeiro que fica abaixo do limite:
@@ -43,7 +47,7 @@ O arquivo original nunca é alterado e nada é enviado para a internet.
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest            # testes
-python -m pdf_app arquivo.pdf --limite 10   # versão linha de comando
+python -m pdf_app arquivo.pdf --limite 10 --margem 10   # linha de comando
 python app.py               # janela
 ```
 
