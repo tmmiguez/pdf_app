@@ -22,7 +22,7 @@ from .log import formatar_tamanho, get_logger
 
 MB = 1_000_000
 LIMITE_PADRAO_MB = 10.0
-MARGEM_PADRAO_PCT = 10.0  # mira 10% abaixo do limite (9 MB para 10 MB)
+LIMITE_COM_MARGEM_MB = 9.5  # 9.500.000 bytes: margem de segurança, porque alguns sistemas contam o tamanho maior
 
 
 @dataclass(frozen=True)
@@ -124,7 +124,11 @@ def comprimir(
     log.info("Arquivo: %s", origem)
     log.info("Tamanho original: %s (máximo desejado: %s)", formatar_tamanho(tamanho_original), formatar_tamanho(limite))
 
-    with pymupdf.open(origem) as doc:
+    try:
+        doc = pymupdf.open(origem)
+    except Exception:  # noqa: BLE001
+        raise ValueError("Não foi possível abrir o PDF. O arquivo pode estar corrompido ou não ser um PDF.") from None
+    with doc:
         if doc.needs_pass:
             log.error("O PDF está protegido por senha. Remova a senha e tente de novo.")
             raise ValueError("O PDF está protegido por senha.")

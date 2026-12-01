@@ -6,9 +6,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .compressor import LIMITE_PADRAO_MB, MARGEM_PADRAO_PCT, ResultadoCompressao, comprimir
+from .compressor import LIMITE_COM_MARGEM_MB, LIMITE_PADRAO_MB, ResultadoCompressao, comprimir
 from .divisor import ResultadoDivisao, dividir
 from .log import formatar_tamanho, get_logger
+from .nomes import MODELO_PADRAO, validar
 
 
 @dataclass
@@ -18,29 +19,39 @@ class ResultadoFinal:
     arquivos: list[Path]  # arquivos prontos para enviar ao tribunal
 
 
+def tamanho_maximo_mb(usar_margem: bool) -> float:
+    """Tamanho máximo dos arquivos gerados: 9.500.000 bytes com margem, 10.000.000 sem."""
+    return LIMITE_COM_MARGEM_MB if usar_margem else LIMITE_PADRAO_MB
+
+
 def processar(
     origem: Path | str,
-    limite_mb: float = LIMITE_PADRAO_MB,
+    usar_margem: bool = True,
     pasta_saida: Path | None = None,
-    margem_pct: float = MARGEM_PADRAO_PCT,
+    limite_mb: float | None = None,
+    modelo_nome: str = MODELO_PADRAO,
 ) -> ResultadoFinal:
-    """margem_pct: folga de segurança abaixo do limite do tribunal. Alguns sistemas
-    contam o tamanho de forma diferente (MiB, codificação do envio), então miramos
-    um pouco abaixo. Ex.: limite 10 MB com margem de 10% -> alvo de 9 MB."""
+    """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
+    sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
+    de forma diferente, por isso a margem vem ligada por padrão.
+
+    limite_mb: substitui os valores acima (usado nos testes e na linha de comando).
+    """
     log = get_logger()
     origem = Path(origem)
-    if not 0 <= margem_pct < 100:
-        raise ValueError("A margem de segurança deve estar entre 0% e 99%.")
-    alvo_mb = limite_mb * (1 - margem_pct / 100)
+    modelo_nome = validar(modelo_nome)  # falha cedo, antes de comprimir
+    alvo_mb = limite_mb if limite_mb is not None else tamanho_maximo_mb(usar_margem)
     inicio = time.perf_counter()
     log.info("=" * 70)
     log.info("Início do processamento")
-    log.info(
-        "Limite do tribunal: %s; margem de segurança: %g%%; tamanho máximo dos arquivos gerados: %s",
-        formatar_tamanho(int(limite_mb * 1_000_000)),
-        margem_pct,
-        formatar_tamanho(int(alvo_mb * 1_000_000)),
-    )
+    if limite_mb is None:
+        log.info(
+            "Margem de segurança: %s; tamanho máximo dos arquivos gerados: %s bytes",
+            "ligada" if usar_margem else "desligada",
+            f"{int(alvo_mb * 1_000_000):,}".replace(",", "."),
+        )
+    else:
+        log.info("Tamanho máximo dos arquivos gerados: %s", formatar_tamanho(int(alvo_mb * 1_000_000)))
 
     rc = comprimir(origem, alvo_mb, pasta_saida)
 
@@ -50,7 +61,7 @@ def processar(
     else:
         log.info("Passando para a divisão do arquivo.")
         base = rc.saida or origem
-        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida)
+        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida, modelo_nome=modelo_nome)
         if rc.saida:
             rc.saida.unlink(missing_ok=True)  # o arquivo comprimido intermediário não é mais necessário
         arquivos = rd.partes

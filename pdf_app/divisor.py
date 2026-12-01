@@ -18,6 +18,7 @@ from pathlib import Path
 import pymupdf
 
 from .log import formatar_tamanho, get_logger
+from .nomes import MODELO_PADRAO, ModeloInvalido, renderizar, validar
 
 MB = 1_000_000
 MARGEM = 0.97  # mira um pouco abaixo do limite, porque o peso por página é estimado
@@ -72,9 +73,16 @@ def _dividir_equilibrado(pesos: list[int], n: int) -> list[tuple[int, int]]:
     return _agrupar(pesos, lo)
 
 
-def nome_parte(origem: Path, i: int, total: int, pasta_saida: Path | None = None) -> Path:
+def nome_parte(
+    origem: Path,
+    i: int,
+    total: int,
+    pasta_saida: Path | None = None,
+    modelo: str = MODELO_PADRAO,
+    paginas: tuple[int, int] = (0, 0),
+) -> Path:
     pasta = pasta_saida or origem.parent
-    return pasta / f"{origem.stem}_parte{i}de{total}.pdf"
+    return pasta / renderizar(modelo, origem.stem, i, total, paginas[0], paginas[1])
 
 
 def dividir(
@@ -82,6 +90,7 @@ def dividir(
     limite_mb: float,
     nome_base: Path | None = None,
     pasta_saida: Path | None = None,
+    modelo_nome: str = MODELO_PADRAO,
 ) -> ResultadoDivisao:
     """Divide `arquivo` em partes de até `limite_mb`.
 
@@ -89,6 +98,7 @@ def dividir(
     quando `arquivo` é a versão comprimida).
     """
     log = get_logger()
+    modelo_nome = validar(modelo_nome)
     arquivo = Path(arquivo)
     nome_base = Path(nome_base) if nome_base else arquivo
     limite = int(limite_mb * MB)
@@ -126,7 +136,13 @@ def dividir(
 
             partes, tamanhos = [], []
             for i, (a, b) in enumerate(grupos, start=1):
-                destino = nome_parte(nome_base, i, n, pasta_saida)
+                destino = nome_parte(nome_base, i, n, pasta_saida, modelo_nome, (a + 1, b + 1))
+                if destino.resolve() in {arquivo.resolve(), nome_base.resolve()} or destino in partes:
+                    for p in partes:
+                        p.unlink(missing_ok=True)
+                    raise ModeloInvalido(
+                        f"O modelo de nome gera '{destino.name}' repetido ou igual ao arquivo original."
+                    )
                 with pymupdf.open() as parte:
                     parte.insert_pdf(doc, from_page=a, to_page=b)
                     tamanhos.append(_salvar(parte, destino))

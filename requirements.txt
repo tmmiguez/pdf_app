@@ -1,1 +1,2 @@
 pymupdf>=1.26
+tkinterdnd2>=0.4

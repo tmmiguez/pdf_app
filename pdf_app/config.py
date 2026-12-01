@@ -1,0 +1,54 @@
+"""Lembra as últimas opções usadas (arquivo JSON na pasta do usuário)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+
+from .nomes import MODELO_PADRAO
+
+
+@dataclass
+class Opcoes:
+    usar_margem: bool = True
+    modelo_nome: str = MODELO_PADRAO
+    ultima_pasta: str = ""
+    geometria: str = ""
+
+
+def caminho_config() -> Path:
+    if os.environ.get("PDF_APP_CONFIG"):
+        return Path(os.environ["PDF_APP_CONFIG"])
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        return base / "CompressorPDF" / "config.json"
+    return Path.home() / ".config" / "compressor_pdf" / "config.json"
+
+
+def carregar() -> Opcoes:
+    """Lê as opções salvas. Se o arquivo não existir ou estiver corrompido, usa o padrão."""
+    try:
+        dados = json.loads(caminho_config().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Opcoes()
+    if not isinstance(dados, dict):
+        return Opcoes()
+    padrao = Opcoes()
+    valores = {}
+    for f in fields(Opcoes):
+        v = dados.get(f.name, getattr(padrao, f.name))
+        valores[f.name] = v if isinstance(v, type(getattr(padrao, f.name))) else getattr(padrao, f.name)
+    return Opcoes(**valores)
+
+
+def salvar(opcoes: Opcoes) -> None:
+    """Grava as opções. Falhas de gravação são ignoradas: não devem travar o app."""
+    try:
+        caminho = caminho_config()
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        caminho.write_text(json.dumps(asdict(opcoes), ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass

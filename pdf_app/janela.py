@@ -1,24 +1,43 @@
-"""Janela do app (Tkinter, já incluso no Python do Windows)."""
+"""Janela do app (Tkinter, já incluso no Python do Windows).
+
+- Fila de PDFs: cada arquivo é processado em sequência, em um processo separado.
+- Arrastar e soltar PDFs (ou pastas) na janela, via tkinterdnd2 quando disponível.
+- Modelo de nome das partes com presets.
+- As últimas opções ficam salvas (ver config.py).
+"""
 
 from __future__ import annotations
 
+import itertools
 import logging
+import multiprocessing
 import os
 import queue
 import subprocess
 import sys
-import multiprocessing
 import tkinter as tk
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
-from . import __version__
-from .compressor import LIMITE_PADRAO_MB, MARGEM_PADRAO_PCT
+from . import __version__, config
 from .log import _DATA, _FORMATO, configurar_log, formatar_tamanho, get_logger
+from .nomes import PRESETS, ModeloInvalido, exemplo, validar
 from .processador import processar
 
+try:  # arrastar e soltar (opcional: sem a biblioteca, o app funciona sem esse recurso)
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+except Exception:  # noqa: BLE001
+    TkinterDnD = None
+    DND_FILES = None
+
 NOME_LOG = "pdf_app_log.txt"
+PERSONALIZADO = "Personalizado"
+
+# Situações de cada item da fila
+NA_FILA = "Na fila"
+PROCESSANDO = "Processando..."
 
 
 class _FilaHandler(logging.Handler):
@@ -33,127 +52,406 @@ class _FilaHandler(logging.Handler):
         self.fila.put(("log", record.levelno, self.format(record)))
 
 
-def _executar(arquivo: Path, limite: float, margem: float, fila) -> None:
-    """Roda em um processo separado.
+def _executar(arquivo: Path, usar_margem: bool, modelo_nome: str, fila) -> None:
+    """Processa UM arquivo, em um processo separado.
 
     A compressão (PyMuPDF) não libera o Python enquanto trabalha, então rodá-la numa
-    thread congelava a janela: o log e a barra só apareciam no fim. Em outro processo
-    a janela continua respondendo e o log aparece em tempo real.
+    thread congelava a janela. Em outro processo a janela continua respondendo e o log
+    aparece em tempo real.
     """
     log = configurar_log(arquivo.parent / NOME_LOG, console=False)
     log.addHandler(_FilaHandler(fila))
     try:
-        r = processar(arquivo, limite, margem_pct=margem)
-        fila.put(("fim", True, r))
+        r = processar(arquivo, usar_margem=usar_margem, modelo_nome=modelo_nome)
+        if r.divisao:
+            resumo = f"Dividido em {len(r.arquivos)} partes"
+        elif r.compressao.saida:
+            resumo = (
+                f"Pronto: {formatar_tamanho(r.compressao.tamanho_original)} -> "
+                f"{formatar_tamanho(r.compressao.tamanho_final)}"
+            )
+        else:
+            resumo = "Já estava abaixo do limite"
+        fila.put(("fim", True, (resumo, str(r.arquivos[0].parent))))
     except Exception as e:  # noqa: BLE001
         get_logger().error("Falha: %s", e)
-        fila.put(("fim", False, str(e)))
+        fila.put(("fim", False, (str(e), str(arquivo.parent))))
+
+
+@dataclass
+class Item:
+    id: str
+    caminho: Path
+    situacao: str = NA_FILA
+    pasta_resultado: Path | None = None
+    rodada: bool = False  # concluído na rodada atual da fila
+
+
+def _pdfs_de(caminhos: list[str]) -> tuple[list[Path], int]:
+    """Converte caminhos soltos/escolhidos em PDFs. Pastas trazem os PDFs de dentro (sem subpastas).
+
+    Devolve (pdfs, quantidade ignorada).
+    """
+    pdfs, ignorados = [], 0
+    for c in caminhos:
+        p = Path(c.strip().strip('"'))
+        if p.is_dir():
+            pdfs.extend(sorted(x for x in p.iterdir() if x.is_file() and x.suffix.lower() == ".pdf"))
+        elif p.is_file() and p.suffix.lower() == ".pdf":
+            pdfs.append(p)
+        else:
+            ignorados += 1
+    return pdfs, ignorados
 
 
 class App:
-    def __init__(self, raiz: tk.Tk, arquivo_inicial: Path | None = None):
+    def __init__(self, raiz: tk.Tk, arquivos_iniciais: list[Path] | None = None):
         self.raiz = raiz
         self._mp = multiprocessing.get_context("spawn")
         self.fila = self._mp.Queue()
         self.processo = None
-        self.trabalhando = False
-        self.pasta_resultado: Path | None = None
+        self.item_atual: Item | None = None
+        self.itens: dict[str, Item] = {}
+        self._ids = itertools.count(1)
+        self.rodando = False  # a fila está sendo processada
+        self.opcoes = config.carregar()
 
         raiz.title(f"Compressor de PDF {__version__}")
-        raiz.geometry("860x560")
-        raiz.minsize(640, 420)
+        raiz.geometry(self.opcoes.geometria or "900x640")
+        raiz.minsize(700, 520)
+        raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
-        topo = ttk.Frame(raiz, padding=10)
-        topo.pack(fill="x")
+        self._montar_fila()
+        self._montar_opcoes()
+        self._montar_acoes()
+        self._montar_log()
 
-        ttk.Label(topo, text="Arquivo PDF:").grid(row=0, column=0, sticky="w")
-        self.var_arquivo = tk.StringVar(value=str(arquivo_inicial or ""))
-        ttk.Entry(topo, textvariable=self.var_arquivo).grid(row=0, column=1, sticky="ew", padx=6)
-        ttk.Button(topo, text="Escolher...", command=self.escolher).grid(row=0, column=2)
+        self.var_status = tk.StringVar()
+        ttk.Label(raiz, textvariable=self.var_status, padding=(10, 4, 10, 10)).pack(anchor="w")
+        self._atualizar_status_ocioso()
 
-        ttk.Label(topo, text="Limite (MB):").grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.var_limite = tk.StringVar(value=f"{LIMITE_PADRAO_MB:g}")
-        ttk.Spinbox(topo, from_=1, to=100, increment=1, width=8, textvariable=self.var_limite).grid(
-            row=1, column=1, sticky="w", padx=6, pady=(8, 0)
+        self._ativar_arrastar_e_soltar()
+        self.raiz.after(100, self._ler_fila)
+
+        if arquivos_iniciais:
+            self.adicionar([str(a) for a in arquivos_iniciais])
+            self.raiz.after(300, self.iniciar)
+
+    # ------------------------------------------------------------------ montagem
+    def _montar_fila(self) -> None:
+        quadro = ttk.LabelFrame(self.raiz, text="Fila de arquivos", padding=8)
+        quadro.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+
+        self.dica = ttk.Label(
+            quadro,
+            text="Arraste PDFs (ou uma pasta) para esta janela, ou clique em Adicionar PDFs."
+            if TkinterDnD
+            else "Clique em Adicionar PDFs para montar a fila.",
+            foreground="#555555",
         )
-        ttk.Label(topo, text="Margem de segurança (%):").grid(row=2, column=0, sticky="w", pady=(8, 0))
-        self.var_margem = tk.StringVar(value=f"{MARGEM_PADRAO_PCT:g}")
-        ttk.Spinbox(topo, from_=0, to=50, increment=5, width=8, textvariable=self.var_margem).grid(
-            row=2, column=1, sticky="w", padx=6, pady=(8, 0)
-        )
-        topo.columnconfigure(1, weight=1)
+        self.dica.pack(anchor="w", pady=(0, 6))
 
-        botoes = ttk.Frame(raiz, padding=(10, 0))
-        botoes.pack(fill="x")
-        self.bt_processar = ttk.Button(botoes, text="Comprimir", command=self.iniciar)
+        corpo = ttk.Frame(quadro)
+        corpo.pack(fill="both", expand=True)
+        self.tabela = ttk.Treeview(corpo, columns=("tamanho", "situacao"), height=7, selectmode="extended")
+        self.tabela.heading("#0", text="Arquivo", anchor="w")
+        self.tabela.heading("tamanho", text="Tamanho", anchor="e")
+        self.tabela.heading("situacao", text="Situação", anchor="w")
+        self.tabela.column("#0", width=360, stretch=True)
+        self.tabela.column("tamanho", width=90, anchor="e", stretch=False)
+        self.tabela.column("situacao", width=280, stretch=True)
+        self.tabela.tag_configure("ok", foreground="#1b7f3b")
+        self.tabela.tag_configure("erro", foreground="#c62828")
+        self.tabela.tag_configure("ativo", foreground="#0b5cad")
+        barra = ttk.Scrollbar(corpo, orient="vertical", command=self.tabela.yview)
+        self.tabela.configure(yscrollcommand=barra.set)
+        self.tabela.pack(side="left", fill="both", expand=True)
+        barra.pack(side="left", fill="y")
+        self.tabela.bind("<Double-1>", lambda e: self.abrir_pasta())
+        self.tabela.bind("<Delete>", lambda e: self.remover())
+        self.tabela.bind("<<TreeviewSelect>>", lambda e: self._atualizar_botoes())
+
+        botoes = ttk.Frame(quadro)
+        botoes.pack(fill="x", pady=(6, 0))
+        ttk.Button(botoes, text="Adicionar PDFs...", command=self.escolher).pack(side="left")
+        self.bt_remover = ttk.Button(botoes, text="Remover", command=self.remover)
+        self.bt_remover.pack(side="left", padx=6)
+        self.bt_limpar = ttk.Button(botoes, text="Limpar concluídos", command=self.limpar_concluidos)
+        self.bt_limpar.pack(side="left")
+
+    def _montar_opcoes(self) -> None:
+        quadro = ttk.LabelFrame(self.raiz, text="Opções", padding=8)
+        quadro.pack(fill="x", padx=10, pady=4)
+
+        self.var_margem = tk.BooleanVar(value=self.opcoes.usar_margem)
+        ttk.Checkbutton(
+            quadro,
+            text="Usar margem de segurança (arquivos de até 9,5 MB em vez de 10 MB)",
+            variable=self.var_margem,
+            command=self._salvar_opcoes,
+        ).grid(row=0, column=0, columnspan=3, sticky="w")
+
+        ttk.Label(quadro, text="Nome das partes, se precisar dividir:").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        self.var_preset = tk.StringVar()
+        self.cb_preset = ttk.Combobox(
+            quadro, textvariable=self.var_preset, values=[*PRESETS, PERSONALIZADO], state="readonly", width=38
+        )
+        self.cb_preset.grid(row=1, column=1, sticky="w", padx=6, pady=(8, 0))
+        self.cb_preset.bind("<<ComboboxSelected>>", self._preset_escolhido)
+
+        ttk.Label(quadro, text="Modelo:").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.var_modelo = tk.StringVar(value=self.opcoes.modelo_nome)
+        ttk.Entry(quadro, textvariable=self.var_modelo).grid(row=2, column=1, columnspan=2, sticky="ew", padx=6, pady=(6, 0))
+        self.var_modelo.trace_add("write", lambda *_: self._modelo_editado())
+
+        self.lb_exemplo = ttk.Label(quadro, foreground="#555555")
+        self.lb_exemplo.grid(row=3, column=1, columnspan=2, sticky="w", padx=6, pady=(2, 0))
+        ttk.Label(
+            quadro,
+            text="Campos: {nome}  {parte}  {total}  {inicio}  {fim}   (ex.: {parte:02d} para 01, 02...)",
+            foreground="#777777",
+        ).grid(row=4, column=1, columnspan=2, sticky="w", padx=6)
+        quadro.columnconfigure(2, weight=1)
+        self._modelo_editado(salvar=False)
+
+    def _montar_acoes(self) -> None:
+        barra = ttk.Frame(self.raiz, padding=(10, 4))
+        barra.pack(fill="x")
+        self.bt_processar = ttk.Button(barra, text="Comprimir fila", command=self.iniciar)
         self.bt_processar.pack(side="left")
-        self.bt_pasta = ttk.Button(botoes, text="Abrir pasta do resultado", command=self.abrir_pasta, state="disabled")
+        self.bt_pasta = ttk.Button(barra, text="Abrir pasta do resultado", command=self.abrir_pasta)
         self.bt_pasta.pack(side="left", padx=6)
         # No modo "indeterminado", o tema do Windows desenha um bloco verde mesmo parado.
         # Por isso a barra só aparece enquanto um arquivo está sendo processado.
-        self.progresso = ttk.Progressbar(botoes, mode="indeterminate", length=160)
+        self.progresso = ttk.Progressbar(barra, mode="indeterminate", length=160)
 
-        ttk.Label(raiz, text="Log de execução:", padding=(10, 8, 10, 2)).pack(anchor="w")
-        self.txt = ScrolledText(raiz, height=20, state="disabled", font=("Consolas", 9), wrap="word")
+    def _montar_log(self) -> None:
+        ttk.Label(self.raiz, text="Log de execução:", padding=(10, 4, 10, 2)).pack(anchor="w")
+        self.txt = ScrolledText(self.raiz, height=9, state="disabled", font=("Consolas", 9), wrap="word")
         self.txt.pack(fill="both", expand=True, padx=10)
         self.txt.tag_config("aviso", foreground="#9a6700")
         self.txt.tag_config("erro", foreground="#c62828")
         self.txt.tag_config("ok", foreground="#1b7f3b")
 
-        self.var_status = tk.StringVar(value="Escolha um PDF e clique em Comprimir.")
-        ttk.Label(raiz, textvariable=self.var_status, padding=10).pack(anchor="w")
+    def _ativar_arrastar_e_soltar(self) -> None:
+        if TkinterDnD is None or not hasattr(self.raiz, "drop_target_register"):
+            return
+        try:
+            self.raiz.drop_target_register(DND_FILES)
+            self.raiz.dnd_bind("<<Drop>>", self._soltou)
+        except tk.TclError:
+            pass
 
-        self.raiz.after(100, self._ler_fila)
-        if arquivo_inicial:
-            self.raiz.after(300, self.iniciar)
+    # ------------------------------------------------------------------ fila
+    def adicionar(self, caminhos: list[str]) -> None:
+        pdfs, ignorados = _pdfs_de(caminhos)
+        ja_na_fila = {i.caminho.resolve() for i in self.itens.values() if i.situacao in (NA_FILA, PROCESSANDO)}
+        novos = 0
+        for p in pdfs:
+            if p.resolve() in ja_na_fila:
+                continue
+            item = Item(f"i{next(self._ids)}", p)
+            self.itens[item.id] = item
+            try:
+                tamanho = formatar_tamanho(p.stat().st_size)
+            except OSError:
+                tamanho = "?"
+            self.tabela.insert("", "end", iid=item.id, text=p.name, values=(tamanho, NA_FILA))
+            ja_na_fila.add(p.resolve())
+            novos += 1
+        if pdfs:
+            self.opcoes.ultima_pasta = str(pdfs[-1].parent)
+            self._salvar_opcoes()
+        if ignorados:
+            self._escrever(f"{ignorados} item(ns) ignorado(s): só arquivos .pdf ou pastas com PDFs.", "aviso")
+        if novos and not self.rodando:
+            self._atualizar_status_ocioso()
+        self._atualizar_botoes()
 
-    # ---- ações ----
     def escolher(self) -> None:
-        caminho = filedialog.askopenfilename(title="Escolha o PDF", filetypes=[("Arquivos PDF", "*.pdf")])
-        if caminho:
-            self.var_arquivo.set(caminho)
+        caminhos = filedialog.askopenfilenames(
+            title="Escolha os PDFs",
+            filetypes=[("Arquivos PDF", "*.pdf")],
+            initialdir=self.opcoes.ultima_pasta or None,
+        )
+        if caminhos:
+            self.adicionar(list(caminhos))
 
+    def _soltou(self, evento) -> str:
+        self.adicionar(list(self.raiz.tk.splitlist(evento.data)))
+        return getattr(evento, "action", "copy")
+
+    def remover(self) -> None:
+        for iid in self.tabela.selection():
+            if self.itens[iid].situacao == PROCESSANDO:
+                continue
+            self.tabela.delete(iid)
+            del self.itens[iid]
+        self._atualizar_botoes()
+        if not self.rodando:
+            self._atualizar_status_ocioso()
+
+    def limpar_concluidos(self) -> None:
+        for iid, item in list(self.itens.items()):
+            if item.situacao not in (NA_FILA, PROCESSANDO):
+                self.tabela.delete(iid)
+                del self.itens[iid]
+        self._atualizar_botoes()
+        if not self.rodando:
+            self._atualizar_status_ocioso()
+
+    def _pendentes(self) -> list[Item]:
+        return [self.itens[iid] for iid in self.tabela.get_children() if self.itens[iid].situacao == NA_FILA]
+
+    # ------------------------------------------------------------------ processamento
     def iniciar(self) -> None:
-        if self.trabalhando:
+        if self.rodando:
             return
-        arquivo = Path(self.var_arquivo.get().strip().strip('"'))
-        if not arquivo.is_file() or arquivo.suffix.lower() != ".pdf":
-            messagebox.showwarning("Arquivo inválido", "Escolha um arquivo PDF existente.")
-            return
-        try:
-            limite = float(self.var_limite.get().replace(",", "."))
-            if limite <= 0:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("Limite inválido", "Informe o limite em MB, por exemplo 10.")
+        if not self._pendentes():
+            messagebox.showinfo("Fila vazia", "Adicione PDFs à fila antes de comprimir.")
             return
         try:
-            margem = float(self.var_margem.get().replace(",", "."))
-            if not 0 <= margem < 100:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("Margem inválida", "Informe a margem em %, entre 0 e 99. Por exemplo 10.")
+            validar(self.var_modelo.get())
+        except ModeloInvalido as e:
+            messagebox.showwarning("Modelo de nome inválido", str(e))
             return
-
-        self.trabalhando = True
-        self.pasta_resultado = None
+        self.rodando = True
         self.bt_processar.config(state="disabled")
-        self.bt_pasta.config(state="disabled")
         self.progresso.pack(side="right")
         self.progresso.start(12)
-        self.var_status.set("Processando...")
-        self.processo = self._mp.Process(target=_executar, args=(arquivo, limite, margem, self.fila), daemon=True)
+        self._proximo()
+
+    def _proximo(self) -> None:
+        pendentes = self._pendentes()
+        if not pendentes:
+            self._fila_terminada()
+            return
+        item = pendentes[0]
+        if not item.caminho.is_file():
+            self._marcar(item, "Erro: arquivo não encontrado", "erro")
+            item.rodada = True
+            self.raiz.after(10, self._proximo)
+            return
+        self.item_atual = item
+        self._marcar(item, PROCESSANDO, "ativo")
+        self.tabela.see(item.id)
+        total = len(self._concluidos_nesta_rodada()) + len(pendentes)
+        feitos = len(self._concluidos_nesta_rodada()) + 1
+        self.var_status.set(f"Processando {feitos} de {total}: {item.caminho.name}")
+        self.processo = self._mp.Process(
+            target=_executar,
+            args=(item.caminho, self.var_margem.get(), self.var_modelo.get(), self.fila),
+            daemon=True,
+        )
         self.processo.start()
 
+    def _concluidos_nesta_rodada(self) -> list[Item]:
+        return [i for i in self.itens.values() if i.rodada]
+
+    def _item_terminou(self, sucesso: bool, dados: tuple[str, str]) -> None:
+        item = self.item_atual
+        self.item_atual = None
+        self.processo = None
+        if item is None or item.id not in self.itens:
+            self.raiz.after(10, self._proximo)
+            return
+        texto, pasta = dados
+        item.pasta_resultado = Path(pasta) if pasta else None
+        item.rodada = True
+        if sucesso:
+            self._marcar(item, texto, "ok")
+            self._escrever(f"{item.caminho.name}: {texto}", "ok")
+        else:
+            self._marcar(item, f"Erro: {texto}", "erro")
+        self.raiz.after(10, self._proximo)
+
+    def _fila_terminada(self) -> None:
+        feitos = self._concluidos_nesta_rodada()
+        erros = sum(1 for i in feitos if i.situacao.startswith("Erro"))
+        for i in feitos:
+            i.rodada = False
+        self.rodando = False
+        self.progresso.stop()
+        self.progresso.pack_forget()
+        self.bt_processar.config(state="normal")
+        msg = f"Fila concluída: {len(feitos)} arquivo(s)"
+        msg += f", {erros} com erro." if erros else ", todos sem erro."
+        self.var_status.set(msg)
+        self._escrever(msg, "erro" if erros else "ok")
+        self._atualizar_botoes()
+
+    def _marcar(self, item: Item, situacao: str, tag: str | None = None) -> None:
+        item.situacao = situacao
+        if self.tabela.exists(item.id):
+            self.tabela.set(item.id, "situacao", situacao)
+            self.tabela.item(item.id, tags=(tag,) if tag else ())
+
+    # ------------------------------------------------------------------ opções
+    def _preset_escolhido(self, _evento=None) -> None:
+        nome = self.var_preset.get()
+        if nome in PRESETS:
+            self.var_modelo.set(PRESETS[nome])
+
+    def _modelo_editado(self, salvar: bool = True) -> None:
+        modelo = self.var_modelo.get()
+        preset = next((n for n, m in PRESETS.items() if m == modelo.strip()), PERSONALIZADO)
+        if self.var_preset.get() != preset:
+            self.var_preset.set(preset)
+        try:
+            self.lb_exemplo.config(text=f"Exemplo: {exemplo(modelo)}", foreground="#555555")
+            if salvar:
+                self._salvar_opcoes()
+        except ModeloInvalido as e:
+            self.lb_exemplo.config(text=str(e), foreground="#c62828")
+
+    def _salvar_opcoes(self) -> None:
+        self.opcoes.usar_margem = bool(self.var_margem.get())
+        try:
+            self.opcoes.modelo_nome = validar(self.var_modelo.get())
+        except ModeloInvalido:
+            pass  # só guarda modelos válidos
+        config.salvar(self.opcoes)
+
+    def fechar(self) -> None:
+        if self.rodando and not messagebox.askyesno(
+            "Fila em andamento", "Ainda há arquivos sendo processados. Fechar mesmo assim?"
+        ):
+            return
+        if self.processo is not None and self.processo.is_alive():
+            self.processo.terminate()
+        self.opcoes.geometria = self.raiz.geometry()
+        self._salvar_opcoes()
+        self.raiz.destroy()
+
+    # ------------------------------------------------------------------ tela
     def abrir_pasta(self) -> None:
-        if not self.pasta_resultado:
+        sel = self.tabela.selection()
+        item = self.itens.get(sel[0]) if sel else None
+        if item is None:
+            feitos = [i for i in self.itens.values() if i.pasta_resultado]
+            item = feitos[-1] if feitos else None
+        pasta = (item.pasta_resultado or item.caminho.parent) if item else None
+        if pasta is None:
             return
         if sys.platform == "win32":
-            os.startfile(self.pasta_resultado)  # type: ignore[attr-defined]
+            os.startfile(pasta)  # type: ignore[attr-defined]
         else:
-            subprocess.Popen(["xdg-open", str(self.pasta_resultado)])
+            subprocess.Popen(["xdg-open", str(pasta)])
 
-    # ---- atualização da tela ----
+    def _atualizar_botoes(self) -> None:
+        tem_sel = bool(self.tabela.selection())
+        self.bt_remover.config(state="normal" if tem_sel else "disabled")
+        tem_concluidos = any(i.situacao not in (NA_FILA, PROCESSANDO) for i in self.itens.values())
+        self.bt_limpar.config(state="normal" if tem_concluidos else "disabled")
+        self.bt_pasta.config(state="normal" if self.itens else "disabled")
+
+    def _atualizar_status_ocioso(self) -> None:
+        n = len(self._pendentes())
+        if n:
+            self.var_status.set(f"{n} arquivo(s) na fila. Clique em Comprimir fila.")
+        else:
+            self.var_status.set("Adicione PDFs à fila para começar.")
+
     def _escrever(self, texto: str, tag: str | None = None) -> None:
         self.txt.config(state="normal")
         self.txt.insert("end", texto + "\n", tag)
@@ -167,47 +465,33 @@ class App:
                 if tipo == "log":
                     tag = "erro" if a >= logging.ERROR else "aviso" if a >= logging.WARNING else None
                     self._escrever(b, tag)
-                else:
-                    self._terminar(a, b)
+                elif tipo == "fim":
+                    self._item_terminou(a, b)
         except queue.Empty:
-            # Se o processo de trabalho morrer sem avisar (ex.: falta de memória), destrava a tela.
-            if self.trabalhando and self.processo is not None and not self.processo.is_alive():
-                self.processo.join(0.1)
-                if self.fila.empty():
-                    self._terminar(False, f"O processamento foi interrompido (código {self.processo.exitcode}).")
+            # Se o processo de trabalho morrer sem avisar (ex.: falta de memória), segue a fila.
+            p = self.processo
+            if p is not None and not p.is_alive():
+                p.join(0.1)
+                if self.fila.empty() and self.processo is p:
+                    self._item_terminou(False, (f"processamento interrompido (código {p.exitcode})", ""))
         self.raiz.after(100, self._ler_fila)
 
-    def _terminar(self, sucesso: bool, resultado) -> None:
-        self.trabalhando = False
-        self.progresso.stop()
-        self.progresso.pack_forget()
-        self.bt_processar.config(state="normal")
-        if not sucesso:
-            self.var_status.set(f"Falhou: {resultado}")
-            messagebox.showerror("Não foi possível concluir", str(resultado))
-            return
-        arquivos = resultado.arquivos
-        self.pasta_resultado = arquivos[0].parent
-        self.bt_pasta.config(state="normal")
-        if resultado.divisao:
-            msg = f"Pronto: dividido em {len(arquivos)} partes, todas abaixo do limite (com a margem de segurança)."
-        elif resultado.compressao.saida:
-            msg = (
-                f"Pronto: {formatar_tamanho(resultado.compressao.tamanho_original)} -> "
-                f"{formatar_tamanho(resultado.compressao.tamanho_final)}."
-            )
-        else:
-            msg = "O arquivo já estava abaixo do limite. Nada foi alterado."
-        self.var_status.set(msg)
-        self._escrever(msg, "ok")
+
+def _criar_raiz() -> tk.Tk:
+    if TkinterDnD is not None:
+        try:
+            return TkinterDnD.Tk()
+        except Exception:  # noqa: BLE001
+            pass
+    return tk.Tk()
 
 
 def main() -> None:
     multiprocessing.freeze_support()  # necessário no .exe gerado pelo PyInstaller
-    # Permite arrastar um PDF para cima do .exe: o caminho chega como argumento.
-    inicial = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    raiz = tk.Tk()
-    App(raiz, inicial)
+    # Arrastar PDFs para cima do ícone do .exe: os caminhos chegam como argumentos.
+    iniciais = [Path(a) for a in sys.argv[1:]]
+    raiz = _criar_raiz()
+    App(raiz, iniciais)
     raiz.mainloop()
 
 

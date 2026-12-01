@@ -66,3 +66,10 @@ def test_log_registra_as_etapas(tmp_path, pdf_escaneado):
     assert "Tamanho original" in texto
     assert "Tentando nível 1/5 (sem perda)" in texto
     assert "Será preciso dividir" in texto
+
+
+def test_arquivo_que_nao_e_pdf_gera_erro_em_portugues(tmp_path):
+    falso = tmp_path / "falso.pdf"
+    falso.write_text("isto não é um PDF")
+    with pytest.raises(ValueError, match="Não foi possível abrir o PDF"):
+        comprimir(falso, limite_mb=0.000001)
