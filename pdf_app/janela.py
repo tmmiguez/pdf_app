@@ -52,7 +52,9 @@ class _FilaHandler(logging.Handler):
         self.fila.put(("log", record.levelno, self.format(record)))
 
 
-def _executar(arquivo: Path, usar_margem: bool, modelo_nome: str, pasta_destino: Path | None, fila) -> None:
+def _executar(
+    arquivo: Path, usar_margem: bool, fixar_anotacoes: bool, modelo_nome: str, pasta_destino: Path | None, fila
+) -> None:
     """Processa UM arquivo, em um processo separado.
 
     A compressão (PyMuPDF) não libera o Python enquanto trabalha, então rodá-la numa
@@ -67,7 +69,13 @@ def _executar(arquivo: Path, usar_margem: bool, modelo_nome: str, pasta_destino:
     log = configurar_log(pasta_log / NOME_LOG, console=False)
     log.addHandler(_FilaHandler(fila))
     try:
-        r = processar(arquivo, usar_margem=usar_margem, modelo_nome=modelo_nome, pasta_saida=pasta_destino)
+        r = processar(
+            arquivo,
+            usar_margem=usar_margem,
+            modelo_nome=modelo_nome,
+            pasta_saida=pasta_destino,
+            fixar_anotacoes=fixar_anotacoes,
+        )
         if r.divisao:
             resumo = f"Dividido em {len(r.arquivos)} partes"
         elif r.compressao.saida:
@@ -189,13 +197,22 @@ class App:
         quadro = ttk.LabelFrame(self.raiz, text="Opções", padding=8)
         quadro.pack(fill="x", padx=10, pady=4)
 
+        caixas = ttk.Frame(quadro)
+        caixas.grid(row=0, column=0, columnspan=3, sticky="w")
         self.var_margem = tk.BooleanVar(value=self.opcoes.usar_margem)
         ttk.Checkbutton(
-            quadro,
+            caixas,
             text="Usar margem de segurança (arquivos de até 9,5 MB em vez de 10 MB)",
             variable=self.var_margem,
             command=self._salvar_opcoes,
-        ).grid(row=0, column=0, columnspan=3, sticky="w")
+        ).pack(anchor="w")
+        self.var_fixar = tk.BooleanVar(value=self.opcoes.fixar_anotacoes)
+        ttk.Checkbutton(
+            caixas,
+            text="Manter assinaturas e carimbos visíveis (fixa na página, como ao imprimir em PDF)",
+            variable=self.var_fixar,
+            command=self._salvar_opcoes,
+        ).pack(anchor="w", pady=(4, 0))
 
         ttk.Label(quadro, text="Nome das partes, se precisar dividir:").grid(row=1, column=0, sticky="w", pady=(8, 0))
         self.var_preset = tk.StringVar()
@@ -376,7 +393,14 @@ class App:
         self.var_status.set(f"Processando {feitos} de {total}: {item.caminho.name}")
         self.processo = self._mp.Process(
             target=_executar,
-            args=(item.caminho, self.var_margem.get(), self.var_modelo.get(), self._pasta_destino(), self.fila),
+            args=(
+                item.caminho,
+                self.var_margem.get(),
+                self.var_fixar.get(),
+                self.var_modelo.get(),
+                self._pasta_destino(),
+                self.fila,
+            ),
             daemon=True,
         )
         self.processo.start()
@@ -468,6 +492,7 @@ class App:
         if not hasattr(self, "var_destino"):
             return  # ainda montando a janela
         self.opcoes.usar_margem = bool(self.var_margem.get())
+        self.opcoes.fixar_anotacoes = bool(self.var_fixar.get())
         self.opcoes.usar_pasta_destino = bool(self.var_usar_destino.get())
         self.opcoes.pasta_destino = self.var_destino.get().strip()
         try:

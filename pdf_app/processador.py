@@ -31,6 +31,7 @@ def processar(
     pasta_saida: Path | None = None,
     limite_mb: float | None = None,
     modelo_nome: str = MODELO_PADRAO,
+    fixar_anotacoes: bool = True,
 ) -> ResultadoFinal:
     """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
     sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
@@ -62,7 +63,7 @@ def processar(
             pasta_saida.mkdir(parents=True, exist_ok=True)
     log.info("Pasta de destino: %s", pasta_saida or f"a mesma do arquivo ({origem.parent})")
 
-    rc = comprimir(origem, alvo_mb, pasta_saida)
+    rc = comprimir(origem, alvo_mb, pasta_saida, fixar_anotacoes=fixar_anotacoes)
 
     if rc.abaixo_do_limite:
         rd = None
@@ -79,7 +80,8 @@ def processar(
     else:
         log.info("Passando para a divisão do arquivo.")
         base = rc.saida or origem
-        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida, modelo_nome=modelo_nome)
+        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida, modelo_nome=modelo_nome,
+                    fixar_anotacoes=fixar_anotacoes)
         if rc.saida:
             rc.saida.unlink(missing_ok=True)  # o arquivo comprimido intermediário não é mais necessário
         arquivos = rd.partes

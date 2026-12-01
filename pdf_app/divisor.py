@@ -91,6 +91,7 @@ def dividir(
     nome_base: Path | None = None,
     pasta_saida: Path | None = None,
     modelo_nome: str = MODELO_PADRAO,
+    fixar_anotacoes: bool = True,
 ) -> ResultadoDivisao:
     """Divide `arquivo` em partes de até `limite_mb`.
 
@@ -145,6 +146,8 @@ def dividir(
                     )
                 with pymupdf.open() as parte:
                     parte.insert_pdf(doc, from_page=a, to_page=b)
+                    if fixar_anotacoes:
+                        parte.bake(annots=True, widgets=True)  # assinaturas visíveis em cada parte
                     tamanhos.append(_salvar(parte, destino))
                 partes.append(destino)
 

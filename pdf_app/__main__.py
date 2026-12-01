@@ -20,12 +20,21 @@ def main(argv: list[str] | None = None) -> int:
         "--sem-margem", action="store_true",
         help="mira 10.000.000 bytes em vez de 9.500.000 (padrão: com margem)",
     )
+    p.add_argument(
+        "--nao-fixar", action="store_true",
+        help="não desenha assinaturas e carimbos na página (padrão: desenha, como imprimir em PDF)",
+    )
     p.add_argument("--limite", type=float, default=None, help="outro tamanho máximo, em MB (opcional)")
     args = p.parse_args(argv)
 
     log = configurar_log(args.arquivo.parent / "pdf_app_log.txt")
     try:
-        processar(args.arquivo, usar_margem=not args.sem_margem, limite_mb=args.limite)
+        processar(
+            args.arquivo,
+            usar_margem=not args.sem_margem,
+            limite_mb=args.limite,
+            fixar_anotacoes=not args.nao_fixar,
+        )
     except Exception as e:  # noqa: BLE001
         log.error("Falha: %s", e)
         return 1
