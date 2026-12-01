@@ -52,6 +52,7 @@ python app.py               # janela
 ```
 
 O executável é gerado pelo GitHub Actions (`.github/workflows/build.yml`) em uma máquina
-Windows. Para publicar uma versão, crie uma tag `v0.1.0` e o `.exe` aparece em Releases.
+Windows. A cada merge no `main`, o `.exe` é publicado em Releases com a versão de
+`pdf_app/__init__.py` (`__version__`). Para lançar uma versão nova, aumente esse número.
 
 Usa [PyMuPDF](https://pymupdf.readthedocs.io/) (licença AGPL).
