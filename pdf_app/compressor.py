@@ -96,10 +96,31 @@ def _salvar(doc: pymupdf.Document, destino: Path) -> int:
     return destino.stat().st_size
 
 
-def _aplicar_nivel(origem: Path, destino: Path, nivel: Nivel) -> int:
+def contar_anotacoes(doc: pymupdf.Document) -> tuple[int, int]:
+    """(assinaturas/campos de formulário, outras anotações) no documento."""
+    campos = anotacoes = 0
+    for page in doc:
+        campos += sum(1 for _ in page.widgets())
+        anotacoes += sum(1 for _ in page.annots())
+    return campos, anotacoes
+
+
+def fixar_na_pagina(doc: pymupdf.Document) -> None:
+    """Desenha assinaturas, carimbos e outras anotações no conteúdo da página.
+
+    É o mesmo efeito de "Imprimir > Salvar como PDF" do Chrome: o que aparece na tela
+    vira parte da página e continua visível em qualquer leitor, mesmo depois que a
+    assinatura digital deixa de ser válida (qualquer alteração no arquivo a invalida).
+    """
+    doc.bake(annots=True, widgets=True)
+
+
+def _aplicar_nivel(origem: Path, destino: Path, nivel: Nivel, fixar_anotacoes: bool = True) -> int:
     with pymupdf.open(origem) as doc:
         if doc.needs_pass:
             raise ValueError("O PDF está protegido por senha.")
+        if fixar_anotacoes:
+            fixar_na_pagina(doc)
         if nivel.dpi is not None:
             doc.rewrite_images(options=_opcoes(nivel))
         return _salvar(doc, destino)
@@ -114,8 +135,12 @@ def comprimir(
     origem: Path | str,
     limite_mb: float = LIMITE_PADRAO_MB,
     pasta_saida: Path | None = None,
+    fixar_anotacoes: bool = True,
 ) -> ResultadoCompressao:
-    """Comprime `origem` até ficar abaixo de `limite_mb`, se possível."""
+    """Comprime `origem` até ficar abaixo de `limite_mb`, se possível.
+
+    fixar_anotacoes: desenha assinaturas e anotações na página (ver fixar_na_pagina).
+    """
     log = get_logger()
     origem = Path(origem)
     limite = int(limite_mb * MB)
@@ -133,6 +158,16 @@ def comprimir(
             log.error("O PDF está protegido por senha. Remova a senha e tente de novo.")
             raise ValueError("O PDF está protegido por senha.")
         log.info("Páginas: %d", doc.page_count)
+        campos, anotacoes = contar_anotacoes(doc)
+        if campos or anotacoes:
+            log.info(
+                "Assinaturas/campos: %d; outras anotações (carimbos, comentários): %d. %s",
+                campos,
+                anotacoes,
+                "Serão fixados na página para continuarem visíveis."
+                if fixar_anotacoes
+                else "Não serão fixados (opção desligada); podem não aparecer em alguns leitores.",
+            )
 
     if tamanho_original <= limite:
         log.info("O arquivo já está abaixo do limite. Nada a fazer.")
@@ -152,7 +187,7 @@ def comprimir(
             )
             log.info("Tentando %s...", descricao)
             t0 = time.perf_counter()
-            tamanho = _aplicar_nivel(origem, temporario, nivel)
+            tamanho = _aplicar_nivel(origem, temporario, nivel, fixar_anotacoes)
             tentativas.append((nivel.nome, tamanho))
             log.info(
                 "  -> %s em %.1f s (%.0f%% menor que o original)",

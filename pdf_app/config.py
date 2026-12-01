@@ -14,6 +14,7 @@ from .nomes import MODELO_PADRAO
 @dataclass
 class Opcoes:
     usar_margem: bool = True
+    fixar_anotacoes: bool = True  # assinaturas e carimbos desenhados na página
     modelo_nome: str = MODELO_PADRAO
     ultima_pasta: str = ""
     usar_pasta_destino: bool = False  # False: salva na pasta de cada PDF

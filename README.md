@@ -26,7 +26,14 @@ recusado. Com a opção desligada, o máximo é 10.000.000 bytes.
    separa em partes de páginas consecutivas, no menor número possível de partes, com
    tamanhos equilibrados e todas abaixo do limite (`Processo_parte1de3.pdf`, ...).
 
-3. **Registra tudo** em um log de execução, mostrado na janela e gravado em
+3. **Mantém assinaturas visíveis**: assinaturas eletrônicas, carimbos e outras anotações são
+   desenhados no conteúdo da página, como faz o "Imprimir > Salvar como PDF" do Chrome. Assim
+   continuam aparecendo em qualquer leitor e em cada parte de um arquivo dividido. A validade
+   criptográfica da assinatura digital não é preservada (isso vale para qualquer programa
+   que altere o PDF, inclusive o Chrome); o que fica é a marca visual. Dá para desligar em
+   **Opções**.
+
+4. **Registra tudo** em um log de execução, mostrado na janela e gravado em
    `pdf_app_log.txt` na pasta do PDF.
 
 O arquivo original nunca é alterado e nada é enviado para a internet.
