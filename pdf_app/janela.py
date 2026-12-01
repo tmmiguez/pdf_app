@@ -52,17 +52,22 @@ class _FilaHandler(logging.Handler):
         self.fila.put(("log", record.levelno, self.format(record)))
 
 
-def _executar(arquivo: Path, usar_margem: bool, modelo_nome: str, fila) -> None:
+def _executar(arquivo: Path, usar_margem: bool, modelo_nome: str, pasta_destino: Path | None, fila) -> None:
     """Processa UM arquivo, em um processo separado.
 
     A compressão (PyMuPDF) não libera o Python enquanto trabalha, então rodá-la numa
     thread congelava a janela. Em outro processo a janela continua respondendo e o log
     aparece em tempo real.
     """
-    log = configurar_log(arquivo.parent / NOME_LOG, console=False)
+    pasta_log = pasta_destino or arquivo.parent
+    try:
+        pasta_log.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pasta_log = arquivo.parent
+    log = configurar_log(pasta_log / NOME_LOG, console=False)
     log.addHandler(_FilaHandler(fila))
     try:
-        r = processar(arquivo, usar_margem=usar_margem, modelo_nome=modelo_nome)
+        r = processar(arquivo, usar_margem=usar_margem, modelo_nome=modelo_nome, pasta_saida=pasta_destino)
         if r.divisao:
             resumo = f"Dividido em {len(r.arquivos)} partes"
         elif r.compressao.saida:
@@ -117,17 +122,18 @@ class App:
         self.opcoes = config.carregar()
 
         raiz.title(f"Compressor de PDF {__version__}")
-        raiz.geometry(self.opcoes.geometria or "900x640")
-        raiz.minsize(700, 520)
+        raiz.geometry(self.opcoes.geometria or "900x720")
+        raiz.minsize(700, 600)
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
+
+        self.var_status = tk.StringVar()
+        ttk.Label(raiz, textvariable=self.var_status, padding=(10, 4, 10, 10)).pack(side="bottom", anchor="w")
 
         self._montar_fila()
         self._montar_opcoes()
         self._montar_acoes()
         self._montar_log()
 
-        self.var_status = tk.StringVar()
-        ttk.Label(raiz, textvariable=self.var_status, padding=(10, 4, 10, 10)).pack(anchor="w")
         self._atualizar_status_ocioso()
 
         self._ativar_arrastar_e_soltar()
@@ -211,8 +217,28 @@ class App:
             text="Campos: {nome}  {parte}  {total}  {inicio}  {fim}   (ex.: {parte:02d} para 01, 02...)",
             foreground="#777777",
         ).grid(row=4, column=1, columnspan=2, sticky="w", padx=6)
+        ttk.Label(quadro, text="Salvar os arquivos prontos:").grid(row=5, column=0, sticky="nw", pady=(10, 0))
+        self.var_usar_destino = tk.BooleanVar(value=self.opcoes.usar_pasta_destino)
+        ttk.Radiobutton(
+            quadro, text="Na mesma pasta de cada PDF", value=False,
+            variable=self.var_usar_destino, command=self._destino_alterado,
+        ).grid(row=5, column=1, columnspan=2, sticky="w", padx=6, pady=(10, 0))
+        linha = ttk.Frame(quadro)
+        linha.grid(row=6, column=1, columnspan=2, sticky="ew", padx=6, pady=(2, 0))
+        ttk.Radiobutton(
+            linha, text="Em outra pasta:", value=True,
+            variable=self.var_usar_destino, command=self._destino_alterado,
+        ).pack(side="left")
+        self.var_destino = tk.StringVar(value=self.opcoes.pasta_destino)
+        self.en_destino = ttk.Entry(linha, textvariable=self.var_destino)
+        self.en_destino.pack(side="left", fill="x", expand=True, padx=6)
+        self.bt_destino = ttk.Button(linha, text="Escolher pasta...", command=self.escolher_destino)
+        self.bt_destino.pack(side="left")
+        self.var_destino.trace_add("write", lambda *_: self._salvar_opcoes())
+
         quadro.columnconfigure(2, weight=1)
         self._modelo_editado(salvar=False)
+        self._destino_alterado(salvar=False)
 
     def _montar_acoes(self) -> None:
         barra = ttk.Frame(self.raiz, padding=(10, 4))
@@ -315,6 +341,16 @@ class App:
         except ModeloInvalido as e:
             messagebox.showwarning("Modelo de nome inválido", str(e))
             return
+        if self.var_usar_destino.get():
+            destino = self._pasta_destino()
+            if destino is None:
+                messagebox.showwarning("Pasta de destino", "Escolha a pasta onde salvar os arquivos prontos.")
+                return
+            try:
+                destino.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                messagebox.showwarning("Pasta de destino", f"Não foi possível usar a pasta:\n{destino}\n\n{e}")
+                return
         self.rodando = True
         self.bt_processar.config(state="disabled")
         self.progresso.pack(side="right")
@@ -340,7 +376,7 @@ class App:
         self.var_status.set(f"Processando {feitos} de {total}: {item.caminho.name}")
         self.processo = self._mp.Process(
             target=_executar,
-            args=(item.caminho, self.var_margem.get(), self.var_modelo.get(), self.fila),
+            args=(item.caminho, self.var_margem.get(), self.var_modelo.get(), self._pasta_destino(), self.fila),
             daemon=True,
         )
         self.processo.start()
@@ -404,8 +440,36 @@ class App:
         except ModeloInvalido as e:
             self.lb_exemplo.config(text=str(e), foreground="#c62828")
 
+    def _pasta_destino(self) -> Path | None:
+        """Pasta escolhida pelo usuário, ou None para salvar na pasta de cada PDF."""
+        if not self.var_usar_destino.get():
+            return None
+        texto = self.var_destino.get().strip().strip('"')
+        return Path(texto) if texto else None
+
+    def escolher_destino(self) -> None:
+        pasta = filedialog.askdirectory(
+            title="Pasta para salvar os arquivos prontos",
+            initialdir=self.var_destino.get() or self.opcoes.ultima_pasta or None,
+            mustexist=False,
+        )
+        if pasta:
+            self.var_destino.set(pasta)
+            self.var_usar_destino.set(True)
+            self._destino_alterado()
+
+    def _destino_alterado(self, salvar: bool = True) -> None:
+        estado = "normal" if self.var_usar_destino.get() else "disabled"
+        self.en_destino.config(state=estado)
+        if salvar:
+            self._salvar_opcoes()
+
     def _salvar_opcoes(self) -> None:
+        if not hasattr(self, "var_destino"):
+            return  # ainda montando a janela
         self.opcoes.usar_margem = bool(self.var_margem.get())
+        self.opcoes.usar_pasta_destino = bool(self.var_usar_destino.get())
+        self.opcoes.pasta_destino = self.var_destino.get().strip()
         try:
             self.opcoes.modelo_nome = validar(self.var_modelo.get())
         except ModeloInvalido:

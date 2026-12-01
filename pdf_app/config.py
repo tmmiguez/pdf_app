@@ -16,6 +16,8 @@ class Opcoes:
     usar_margem: bool = True
     modelo_nome: str = MODELO_PADRAO
     ultima_pasta: str = ""
+    usar_pasta_destino: bool = False  # False: salva na pasta de cada PDF
+    pasta_destino: str = ""
     geometria: str = ""
 
 
