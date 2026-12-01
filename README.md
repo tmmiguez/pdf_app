@@ -1,2 +1,53 @@
-# pdf_app
-App utilitário de PDF
+# pdf_app: Compressor de PDF para tribunais
+
+Programa para Windows que deixa PDFs dentro do limite de tamanho dos sistemas de
+peticionamento eletrônico (padrão: **10 MB**, ajustável).
+
+## O que ele faz
+
+1. **Comprime** o PDF em níveis progressivos e para no primeiro que fica abaixo do limite:
+
+   | Nível | O que muda |
+   |---|---|
+   | 1. sem perda | remove dados duplicados e recompacta, sem mexer nas imagens |
+   | 2. leve | imagens a 200 DPI, qualidade JPEG 80 |
+   | 3. médio | 150 DPI, qualidade 70 |
+   | 4. forte | 120 DPI, qualidade 60 |
+   | 5. máximo | 100 DPI, qualidade 50 (não desce disso para manter o texto legível) |
+
+   Cada nível parte do arquivo original, então a perda de qualidade não se acumula.
+
+2. **Divide** o arquivo, se nem o nível máximo bastar: usa a versão mais comprimida e
+   separa em partes de páginas consecutivas, no menor número possível de partes, com
+   tamanhos equilibrados e todas abaixo do limite (`Processo_parte1de3.pdf`, ...).
+
+3. **Registra tudo** em um log de execução, mostrado na janela e gravado em
+   `pdf_app_log.txt` na pasta do PDF.
+
+O arquivo original nunca é alterado e nada é enviado para a internet.
+
+## Como usar
+
+1. Baixe o `CompressorPDF.exe` na página de [Releases](../../releases).
+2. Abra o programa, escolha o PDF e clique em **Comprimir**. Também dá para arrastar o
+   PDF para cima do ícone do `.exe`.
+3. Os arquivos prontos ficam na mesma pasta do PDF:
+   - `<nome>_comprimido.pdf`, quando a compressão bastou;
+   - `<nome>_parte1deN.pdf` ... quando foi preciso dividir.
+
+> O Windows SmartScreen pode avisar que o programa não é reconhecido, porque o `.exe` não
+> tem assinatura digital. Clique em "Mais informações" e depois em "Executar assim mesmo".
+
+## Desenvolvimento
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest            # testes
+python -m pdf_app arquivo.pdf --limite 10   # versão linha de comando
+python app.py               # janela
+```
+
+O executável é gerado pelo GitHub Actions (`.github/workflows/build.yml`) em uma máquina
+Windows. Para publicar uma versão, crie uma tag `v0.1.0` e o `.exe` aparece em Releases.
+
+Usa [PyMuPDF](https://pymupdf.readthedocs.io/) (licença AGPL).
