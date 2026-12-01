@@ -1,11 +1,12 @@
 # pdf_app: Compressor de PDF
 
 Programa para Windows que deixa PDFs dentro do limite de tamanho dos sistemas de
-peticionamento eletrônico (padrão: **10 MB**, ajustável).
+peticionamento eletrônico (**10 MB**).
 
-Por segurança, o app não mira no limite exato: por padrão os arquivos gerados ficam com
-no máximo **9 MB** (margem de 10%, ajustável), porque alguns sistemas contam o tamanho
-de forma diferente e um arquivo de 9,9 MB pode ser recusado.
+Por segurança, o app não mira no limite exato: com a opção **"Usar margem de segurança"**
+(ligada por padrão), os arquivos gerados ficam com no máximo **9.500.000 bytes**, porque
+alguns sistemas contam o tamanho de forma diferente e um arquivo de 9,9 MB pode ser
+recusado. Com a opção desligada, o máximo é 10.000.000 bytes.
 
 ## O que ele faz
 
@@ -47,7 +48,7 @@ O arquivo original nunca é alterado e nada é enviado para a internet.
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest            # testes
-python -m pdf_app arquivo.pdf --limite 10 --margem 10   # linha de comando
+python -m pdf_app arquivo.pdf [--sem-margem]   # linha de comando
 python app.py               # janela
 ```
 

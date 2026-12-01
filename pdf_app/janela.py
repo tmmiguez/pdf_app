@@ -14,7 +14,6 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from . import __version__
-from .compressor import LIMITE_PADRAO_MB, MARGEM_PADRAO_PCT
 from .log import _DATA, _FORMATO, configurar_log, formatar_tamanho, get_logger
 from .processador import processar
 
@@ -33,7 +32,7 @@ class _FilaHandler(logging.Handler):
         self.fila.put(("log", record.levelno, self.format(record)))
 
 
-def _executar(arquivo: Path, limite: float, margem: float, fila) -> None:
+def _executar(arquivo: Path, usar_margem: bool, fila) -> None:
     """Roda em um processo separado.
 
     A compressão (PyMuPDF) não libera o Python enquanto trabalha, então rodá-la numa
@@ -43,7 +42,7 @@ def _executar(arquivo: Path, limite: float, margem: float, fila) -> None:
     log = configurar_log(arquivo.parent / NOME_LOG, console=False)
     log.addHandler(_FilaHandler(fila))
     try:
-        r = processar(arquivo, limite, margem_pct=margem)
+        r = processar(arquivo, usar_margem=usar_margem)
         fila.put(("fim", True, r))
     except Exception as e:  # noqa: BLE001
         get_logger().error("Falha: %s", e)
@@ -71,16 +70,12 @@ class App:
         ttk.Entry(topo, textvariable=self.var_arquivo).grid(row=0, column=1, sticky="ew", padx=6)
         ttk.Button(topo, text="Escolher...", command=self.escolher).grid(row=0, column=2)
 
-        ttk.Label(topo, text="Limite (MB):").grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.var_limite = tk.StringVar(value=f"{LIMITE_PADRAO_MB:g}")
-        ttk.Spinbox(topo, from_=1, to=100, increment=1, width=8, textvariable=self.var_limite).grid(
-            row=1, column=1, sticky="w", padx=6, pady=(8, 0)
-        )
-        ttk.Label(topo, text="Margem de segurança (%):").grid(row=2, column=0, sticky="w", pady=(8, 0))
-        self.var_margem = tk.StringVar(value=f"{MARGEM_PADRAO_PCT:g}")
-        ttk.Spinbox(topo, from_=0, to=50, increment=5, width=8, textvariable=self.var_margem).grid(
-            row=2, column=1, sticky="w", padx=6, pady=(8, 0)
-        )
+        self.var_margem = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            topo,
+            text="Usar margem de segurança (arquivos de até 9,5 MB em vez de 10 MB)",
+            variable=self.var_margem,
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
         topo.columnconfigure(1, weight=1)
 
         botoes = ttk.Frame(raiz, padding=(10, 0))
@@ -120,21 +115,6 @@ class App:
         if not arquivo.is_file() or arquivo.suffix.lower() != ".pdf":
             messagebox.showwarning("Arquivo inválido", "Escolha um arquivo PDF existente.")
             return
-        try:
-            limite = float(self.var_limite.get().replace(",", "."))
-            if limite <= 0:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("Limite inválido", "Informe o limite em MB, por exemplo 10.")
-            return
-        try:
-            margem = float(self.var_margem.get().replace(",", "."))
-            if not 0 <= margem < 100:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("Margem inválida", "Informe a margem em %, entre 0 e 99. Por exemplo 10.")
-            return
-
         self.trabalhando = True
         self.pasta_resultado = None
         self.bt_processar.config(state="disabled")
@@ -142,7 +122,7 @@ class App:
         self.progresso.pack(side="right")
         self.progresso.start(12)
         self.var_status.set("Processando...")
-        self.processo = self._mp.Process(target=_executar, args=(arquivo, limite, margem, self.fila), daemon=True)
+        self.processo = self._mp.Process(target=_executar, args=(arquivo, self.var_margem.get(), self.fila), daemon=True)
         self.processo.start()
 
     def abrir_pasta(self) -> None:
@@ -190,7 +170,7 @@ class App:
         self.pasta_resultado = arquivos[0].parent
         self.bt_pasta.config(state="normal")
         if resultado.divisao:
-            msg = f"Pronto: dividido em {len(arquivos)} partes, todas abaixo do limite (com a margem de segurança)."
+            msg = f"Pronto: dividido em {len(arquivos)} partes, todas abaixo do limite."
         elif resultado.compressao.saida:
             msg = (
                 f"Pronto: {formatar_tamanho(resultado.compressao.tamanho_original)} -> "

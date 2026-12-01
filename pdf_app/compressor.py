@@ -22,7 +22,7 @@ from .log import formatar_tamanho, get_logger
 
 MB = 1_000_000
 LIMITE_PADRAO_MB = 10.0
-MARGEM_PADRAO_PCT = 10.0  # mira 10% abaixo do limite (9 MB para 10 MB)
+LIMITE_COM_MARGEM_MB = 9.5  # 9.500.000 bytes: margem de segurança, porque alguns sistemas contam o tamanho maior
 
 
 @dataclass(frozen=True)
