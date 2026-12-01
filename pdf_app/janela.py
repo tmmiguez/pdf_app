@@ -7,7 +7,7 @@ import os
 import queue
 import subprocess
 import sys
-import threading
+import multiprocessing
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -22,9 +22,9 @@ NOME_LOG = "pdf_app_log.txt"
 
 
 class _FilaHandler(logging.Handler):
-    """Envia as linhas do log para a janela (a thread de trabalho não pode mexer no Tk)."""
+    """Envia as linhas do log para a janela (o processo de trabalho não pode mexer no Tk)."""
 
-    def __init__(self, fila: queue.Queue):
+    def __init__(self, fila):
         super().__init__()
         self.fila = fila
         self.setFormatter(logging.Formatter(_FORMATO, _DATA))
@@ -33,14 +33,33 @@ class _FilaHandler(logging.Handler):
         self.fila.put(("log", record.levelno, self.format(record)))
 
 
+def _executar(arquivo: Path, limite: float, margem: float, fila) -> None:
+    """Roda em um processo separado.
+
+    A compressão (PyMuPDF) não libera o Python enquanto trabalha, então rodá-la numa
+    thread congelava a janela: o log e a barra só apareciam no fim. Em outro processo
+    a janela continua respondendo e o log aparece em tempo real.
+    """
+    log = configurar_log(arquivo.parent / NOME_LOG, console=False)
+    log.addHandler(_FilaHandler(fila))
+    try:
+        r = processar(arquivo, limite, margem_pct=margem)
+        fila.put(("fim", True, r))
+    except Exception as e:  # noqa: BLE001
+        get_logger().error("Falha: %s", e)
+        fila.put(("fim", False, str(e)))
+
+
 class App:
     def __init__(self, raiz: tk.Tk, arquivo_inicial: Path | None = None):
         self.raiz = raiz
-        self.fila: queue.Queue = queue.Queue()
+        self._mp = multiprocessing.get_context("spawn")
+        self.fila = self._mp.Queue()
+        self.processo = None
         self.trabalhando = False
         self.pasta_resultado: Path | None = None
 
-        raiz.title(f"Compressor de PDF para tribunais {__version__}")
+        raiz.title(f"Compressor de PDF {__version__}")
         raiz.geometry("860x560")
         raiz.minsize(640, 420)
 
@@ -70,8 +89,9 @@ class App:
         self.bt_processar.pack(side="left")
         self.bt_pasta = ttk.Button(botoes, text="Abrir pasta do resultado", command=self.abrir_pasta, state="disabled")
         self.bt_pasta.pack(side="left", padx=6)
+        # No modo "indeterminado", o tema do Windows desenha um bloco verde mesmo parado.
+        # Por isso a barra só aparece enquanto um arquivo está sendo processado.
         self.progresso = ttk.Progressbar(botoes, mode="indeterminate", length=160)
-        self.progresso.pack(side="right")
 
         ttk.Label(raiz, text="Log de execução:", padding=(10, 8, 10, 2)).pack(anchor="w")
         self.txt = ScrolledText(raiz, height=20, state="disabled", font=("Consolas", 9), wrap="word")
@@ -115,23 +135,15 @@ class App:
             messagebox.showwarning("Margem inválida", "Informe a margem em %, entre 0 e 99. Por exemplo 10.")
             return
 
-        log = configurar_log(arquivo.parent / NOME_LOG, console=False)
-        log.addHandler(_FilaHandler(self.fila))
         self.trabalhando = True
         self.pasta_resultado = None
         self.bt_processar.config(state="disabled")
         self.bt_pasta.config(state="disabled")
+        self.progresso.pack(side="right")
         self.progresso.start(12)
         self.var_status.set("Processando...")
-        threading.Thread(target=self._trabalhar, args=(arquivo, limite, margem), daemon=True).start()
-
-    def _trabalhar(self, arquivo: Path, limite: float, margem: float) -> None:
-        try:
-            r = processar(arquivo, limite, margem_pct=margem)
-            self.fila.put(("fim", True, r))
-        except Exception as e:  # noqa: BLE001
-            get_logger().error("Falha: %s", e)
-            self.fila.put(("fim", False, e))
+        self.processo = self._mp.Process(target=_executar, args=(arquivo, limite, margem, self.fila), daemon=True)
+        self.processo.start()
 
     def abrir_pasta(self) -> None:
         if not self.pasta_resultado:
@@ -158,12 +170,17 @@ class App:
                 else:
                     self._terminar(a, b)
         except queue.Empty:
-            pass
+            # Se o processo de trabalho morrer sem avisar (ex.: falta de memória), destrava a tela.
+            if self.trabalhando and self.processo is not None and not self.processo.is_alive():
+                self.processo.join(0.1)
+                if self.fila.empty():
+                    self._terminar(False, f"O processamento foi interrompido (código {self.processo.exitcode}).")
         self.raiz.after(100, self._ler_fila)
 
     def _terminar(self, sucesso: bool, resultado) -> None:
         self.trabalhando = False
         self.progresso.stop()
+        self.progresso.pack_forget()
         self.bt_processar.config(state="normal")
         if not sucesso:
             self.var_status.set(f"Falhou: {resultado}")
@@ -186,6 +203,7 @@ class App:
 
 
 def main() -> None:
+    multiprocessing.freeze_support()  # necessário no .exe gerado pelo PyInstaller
     # Permite arrastar um PDF para cima do .exe: o caminho chega como argumento.
     inicial = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     raiz = tk.Tk()
