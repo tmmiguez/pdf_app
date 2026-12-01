@@ -1,4 +1,4 @@
-# pdf_app: Compressor de PDF para tribunais
+# pdf_app: Compressor de PDF
 
 Programa para Windows que deixa PDFs dentro do limite de tamanho dos sistemas de
 peticionamento eletrônico (padrão: **10 MB**, ajustável).
