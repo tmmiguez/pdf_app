@@ -124,7 +124,11 @@ def comprimir(
     log.info("Arquivo: %s", origem)
     log.info("Tamanho original: %s (máximo desejado: %s)", formatar_tamanho(tamanho_original), formatar_tamanho(limite))
 
-    with pymupdf.open(origem) as doc:
+    try:
+        doc = pymupdf.open(origem)
+    except Exception:  # noqa: BLE001
+        raise ValueError("Não foi possível abrir o PDF. O arquivo pode estar corrompido ou não ser um PDF.") from None
+    with doc:
         if doc.needs_pass:
             log.error("O PDF está protegido por senha. Remova a senha e tente de novo.")
             raise ValueError("O PDF está protegido por senha.")

@@ -9,6 +9,7 @@ from pathlib import Path
 from .compressor import LIMITE_COM_MARGEM_MB, LIMITE_PADRAO_MB, ResultadoCompressao, comprimir
 from .divisor import ResultadoDivisao, dividir
 from .log import formatar_tamanho, get_logger
+from .nomes import MODELO_PADRAO, validar
 
 
 @dataclass
@@ -28,6 +29,7 @@ def processar(
     usar_margem: bool = True,
     pasta_saida: Path | None = None,
     limite_mb: float | None = None,
+    modelo_nome: str = MODELO_PADRAO,
 ) -> ResultadoFinal:
     """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
     sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
@@ -37,6 +39,7 @@ def processar(
     """
     log = get_logger()
     origem = Path(origem)
+    modelo_nome = validar(modelo_nome)  # falha cedo, antes de comprimir
     alvo_mb = limite_mb if limite_mb is not None else tamanho_maximo_mb(usar_margem)
     inicio = time.perf_counter()
     log.info("=" * 70)
@@ -58,7 +61,7 @@ def processar(
     else:
         log.info("Passando para a divisão do arquivo.")
         base = rc.saida or origem
-        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida)
+        rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida, modelo_nome=modelo_nome)
         if rc.saida:
             rc.saida.unlink(missing_ok=True)  # o arquivo comprimido intermediário não é mais necessário
         arquivos = rd.partes

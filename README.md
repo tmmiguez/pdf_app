@@ -34,11 +34,32 @@ O arquivo original nunca é alterado e nada é enviado para a internet.
 ## Como usar
 
 1. Baixe o `CompressorPDF.exe` na página de [Releases](../../releases).
-2. Abra o programa, escolha o PDF e clique em **Comprimir**. Também dá para arrastar o
-   PDF para cima do ícone do `.exe`.
-3. Os arquivos prontos ficam na mesma pasta do PDF:
+2. Abra o programa e monte a fila: arraste PDFs (ou uma pasta) para a janela, ou clique em
+   **Adicionar PDFs**. Também dá para arrastar PDFs para cima do ícone do `.exe`.
+3. Clique em **Comprimir fila**. Cada arquivo é processado em sequência e a coluna
+   "Situação" mostra o resultado. Dê dois cliques em um item para abrir a pasta dele.
+4. Os arquivos prontos ficam na mesma pasta de cada PDF:
    - `<nome>_comprimido.pdf`, quando a compressão bastou;
-   - `<nome>_parte1deN.pdf` ... quando foi preciso dividir.
+   - as partes, quando foi preciso dividir, com o nome definido em **Nome das partes**.
+
+### Nome das partes
+
+Escolha um dos modelos prontos ou escreva o seu. Campos disponíveis:
+
+| Campo | O que vira |
+|---|---|
+| `{nome}` | nome do PDF original, sem `.pdf` |
+| `{parte}` | número da parte (`{parte:02d}` dá 01, 02...) |
+| `{total}` | total de partes |
+| `{inicio}` / `{fim}` | primeira e última página da parte |
+
+Exemplos: `{nome}_parte{parte}de{total}` (padrão), `{nome} - Parte {parte} de {total}`,
+`{nome}_{parte:02d}`, `{nome} - págs. {inicio}-{fim}`.
+
+### Opções lembradas
+
+A margem de segurança, o modelo de nome, a última pasta usada e o tamanho da janela ficam
+salvos em `%APPDATA%\CompressorPDF\config.json` e voltam na próxima vez que o programa abrir.
 
 > O Windows SmartScreen pode avisar que o programa não é reconhecido, porque o `.exe` não
 > tem assinatura digital. Clique em "Mais informações" e depois em "Executar assim mesmo".

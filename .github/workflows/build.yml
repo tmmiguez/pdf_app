@@ -31,7 +31,7 @@ jobs:
       - name: Gerar executável
         run: >
           pyinstaller --onefile --windowed --name CompressorPDF
-          --collect-all pymupdf app.py
+          --collect-all pymupdf --collect-all tkinterdnd2 app.py
 
       - name: Conferir executável
         shell: pwsh
