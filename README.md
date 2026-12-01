@@ -38,7 +38,9 @@ O arquivo original nunca é alterado e nada é enviado para a internet.
    **Adicionar PDFs**. Também dá para arrastar PDFs para cima do ícone do `.exe`.
 3. Clique em **Comprimir fila**. Cada arquivo é processado em sequência e a coluna
    "Situação" mostra o resultado. Dê dois cliques em um item para abrir a pasta dele.
-4. Os arquivos prontos ficam na mesma pasta de cada PDF:
+4. Por padrão, os arquivos prontos ficam na mesma pasta de cada PDF. Em **Salvar os arquivos
+   prontos**, dá para escolher outra pasta; nesse caso, um PDF que já cabia no limite é
+   copiado para lá, para todos os prontos ficarem juntos. Os nomes são:
    - `<nome>_comprimido.pdf`, quando a compressão bastou;
    - as partes, quando foi preciso dividir, com o nome definido em **Nome das partes**.
 
@@ -58,7 +60,7 @@ Exemplos: `{nome}_parte{parte}de{total}` (padrão), `{nome} - Parte {parte} de {
 
 ### Opções lembradas
 
-A margem de segurança, o modelo de nome, a última pasta usada e o tamanho da janela ficam
+A margem de segurança, o modelo de nome, a pasta de destino, a última pasta usada e o tamanho da janela ficam
 salvos em `%APPDATA%\CompressorPDF\config.json` e voltam na próxima vez que o programa abrir.
 
 > O Windows SmartScreen pode avisar que o programa não é reconhecido, porque o `.exe` não

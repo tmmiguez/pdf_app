@@ -75,3 +75,30 @@ def test_margem_ligada_por_padrao_mira_9_5_mb(pdf_escaneado):
     r = processar(pdf)
     assert r.arquivos == [pdf]
     assert r.compressao.saida is None
+
+
+def test_pasta_de_destino_recebe_partes_e_comprimidos(tmp_path, pdf_escaneado):
+    destino = tmp_path / "saida" / "nova"  # ainda não existe
+    pdf = pdf_escaneado(6)
+    r = processar(pdf, limite_mb=0.3, pasta_saida=destino)
+    assert r.divisao is not None
+    assert all(a.parent == destino for a in r.arquivos)
+    assert not list(pdf.parent.glob("processo_parte*"))  # nada na pasta de origem
+    assert not (pdf.parent / "processo_comprimido.pdf").exists()
+
+    r2 = processar(pdf, limite_mb=pdf.stat().st_size / 1_000_000 / 2, pasta_saida=destino)
+    assert r2.arquivos == [destino / "processo_comprimido.pdf"]
+
+
+def test_pasta_de_destino_copia_arquivo_que_ja_cabia(tmp_path, pdf_escaneado):
+    destino = tmp_path / "saida"
+    pdf = pdf_escaneado(1)
+    r = processar(pdf, pasta_saida=destino)  # ~2 MB, já abaixo de 9,5 MB
+    assert r.arquivos == [destino / "processo.pdf"]
+    assert r.arquivos[0].read_bytes() == pdf.read_bytes()
+
+
+def test_pasta_de_destino_igual_a_origem_nao_copia(pdf_escaneado):
+    pdf = pdf_escaneado(1)
+    r = processar(pdf, pasta_saida=pdf.parent)
+    assert r.arquivos == [pdf]

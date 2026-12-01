@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,11 +54,28 @@ def processar(
     else:
         log.info("Tamanho máximo dos arquivos gerados: %s", formatar_tamanho(int(alvo_mb * 1_000_000)))
 
+    if pasta_saida is not None:
+        pasta_saida = Path(pasta_saida)
+        if pasta_saida.resolve() == origem.parent.resolve():
+            pasta_saida = None
+        else:
+            pasta_saida.mkdir(parents=True, exist_ok=True)
+    log.info("Pasta de destino: %s", pasta_saida or f"a mesma do arquivo ({origem.parent})")
+
     rc = comprimir(origem, alvo_mb, pasta_saida)
 
     if rc.abaixo_do_limite:
-        arquivos = [rc.saida] if rc.saida else [origem]
         rd = None
+        if rc.saida:
+            arquivos = [rc.saida]
+        elif pasta_saida is not None:
+            # Já cabia no limite: copia para a pasta escolhida, para todos os prontos ficarem juntos.
+            copia = pasta_saida / origem.name
+            shutil.copy2(origem, copia)
+            log.info("Cópia do original salva na pasta de destino: %s", copia)
+            arquivos = [copia]
+        else:
+            arquivos = [origem]
     else:
         log.info("Passando para a divisão do arquivo.")
         base = rc.saida or origem
