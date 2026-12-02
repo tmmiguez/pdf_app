@@ -74,7 +74,7 @@ Exemplos: `{nome}_parte{parte}de{total}` (padrão), `{nome} - Parte {parte} de {
 
 ### Opções lembradas
 
-A margem de segurança, o modelo de nome, a pasta de destino, a última pasta usada e o tema (claro, escuro ou do sistema) e o tamanho da janela ficam
+A margem de segurança, o modelo de nome, a pasta de destino, a última pasta usada e o tema (claro, escuro ou do sistema), o tamanho do texto e o tamanho da janela ficam
 salvos em `%APPDATA%\CompressorPDF\config.json` e voltam na próxima vez que o programa abrir.
 
 > O Windows SmartScreen pode avisar que o programa não é reconhecido, porque o `.exe` não

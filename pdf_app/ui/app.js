@@ -37,6 +37,17 @@
   }
   consultaEscuro.addEventListener?.("change", aplicarTema);
 
+  // Tamanho do texto: amplia a interface inteira (como o zoom do navegador), mantendo as proporções.
+  function fatorTexto() { return (Number(estado.opcoes.tamanho_texto) || 100) / 100; }
+  function aplicarTexto() {
+    const f = fatorTexto();
+    if (document.documentElement.style.zoom !== String(f)) {
+      document.documentElement.style.zoom = String(f);
+      if (visor.item) visor.render();
+    }
+    $$(".texto button").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.texto) === Math.round(f * 100))));
+  }
+
   // ------------------------------------------------------------------ opções
   async function salvar(parcial) {
     estado.opcoes = await estado.api.salvar_opcoes(parcial);
@@ -56,6 +67,7 @@
     $("#destino-caminho").textContent = o.pasta_destino || "Nenhuma pasta escolhida";
     $("#destino-caminho").title = o.pasta_destino || "";
     aplicarTema();
+    aplicarTexto();
     atualizarPreviaNome($("#modelo").value);
   }
 
@@ -279,7 +291,7 @@
       const pedido = ++this.pedido;
       const { caminho, pagina } = this.arquivoAtual();
       const zoom = this.zoom ?? this.escalaAjuste();
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = (window.devicePixelRatio || 1) * fatorTexto();
       $("#carregando-pagina").hidden = false;
       const r = await estado.api.renderizar(caminho, pagina, zoom * dpr);
       if (pedido !== this.pedido) return;
@@ -409,6 +421,7 @@
     $("#escolher-destino").addEventListener("click", async () => { estado.opcoes = await estado.api.escolher_pasta_destino(); renderOpcoes(); });
 
     $$(".tema button").forEach((b) => b.addEventListener("click", () => salvar({ tema: b.dataset.tema })));
+    $$(".texto button").forEach((b) => b.addEventListener("click", () => salvar({ tamanho_texto: Number(b.dataset.texto) })));
 
     // visor
     $$("#visor [data-fechar]").forEach((b) => b.addEventListener("click", () => visor.fechar()));

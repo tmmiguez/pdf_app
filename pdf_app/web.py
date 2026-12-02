@@ -26,6 +26,7 @@ from .nomes import PRESETS, ModeloInvalido, exemplo, validar
 from .trabalho import executar
 
 PASTA_UI = Path(__file__).with_name("ui")
+TAMANHOS_TEXTO = (100, 115, 130)
 
 
 @dataclass
@@ -121,6 +122,7 @@ class Api:
             "usar_pasta_destino": o.usar_pasta_destino,
             "pasta_destino": o.pasta_destino,
             "tema": o.tema,
+            "tamanho_texto": o.tamanho_texto,
         }
 
     def listar(self) -> list[dict]:
@@ -137,6 +139,8 @@ class Api:
             o.pasta_destino = str(novas["pasta_destino"] or "")
         if novas.get("tema") in ("claro", "escuro", "sistema"):
             o.tema = novas["tema"]
+        if novas.get("tamanho_texto") in TAMANHOS_TEXTO:
+            o.tamanho_texto = int(novas["tamanho_texto"])
         if "modelo_nome" in novas:
             try:
                 o.modelo_nome = validar(str(novas["modelo_nome"]))

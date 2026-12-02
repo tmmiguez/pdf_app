@@ -92,3 +92,10 @@ def test_coletar_pdfs_de_pastas(tmp_path):
     (tmp_path / "b.txt").write_text("x")
     pdfs, ignorados = coletar_pdfs([str(tmp_path), str(tmp_path / "b.txt")])
     assert [p.name for p in pdfs] == ["a.pdf"] and ignorados == 1
+
+
+def test_tamanho_do_texto(api):
+    assert api.estado_inicial()["opcoes"]["tamanho_texto"] == 100
+    assert api.salvar_opcoes({"tamanho_texto": 130})["tamanho_texto"] == 130
+    assert api.salvar_opcoes({"tamanho_texto": 500})["tamanho_texto"] == 130  # valor fora da lista é ignorado
+    assert Api().opcoes.tamanho_texto == 130

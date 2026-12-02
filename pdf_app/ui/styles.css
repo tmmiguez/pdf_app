@@ -90,6 +90,8 @@ button { font: inherit; color: inherit; }
   padding: 18px 28px; border-bottom: 1px solid var(--borda); background: var(--fundo);
 }
 .marca { display: flex; align-items: center; gap: 14px; }
+.controles-topo { display: flex; align-items: center; gap: 10px; }
+.segmentado.texto button { min-width: 32px; padding: 0 8px; font-weight: 600; }
 .logo {
   width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
   background: var(--primario); color: var(--primario-texto);
@@ -101,8 +103,8 @@ h1 { font: 600 19px/1.2 var(--fonte-serifa); margin: 0; letter-spacing: -.01em; 
 /* ---------- grade ---------- */
 .grade {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px;
-  padding: 24px 28px; max-width: 1400px; width: 100%; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 460px); gap: 24px;
+  padding: 24px 28px; width: 100%;
 }
 .coluna-principal { display: flex; flex-direction: column; min-height: 0; }
 .coluna-lateral { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; padding-right: 2px; min-height: 0; }
@@ -294,7 +296,7 @@ h3 { font: 600 14px/1.3 var(--fonte-titulo); margin: 0; }
 .visor { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; }
 .visor-fundo { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); backdrop-filter: blur(2px); }
 .visor-painel {
-  position: relative; width: calc(100vw - 48px); height: calc(100vh - 48px); max-width: 1500px;
+  position: absolute; inset: 24px;
   background: var(--fundo); border: 1px solid var(--borda); border-radius: 14px; box-shadow: var(--sombra-alta);
   display: flex; flex-direction: column; overflow: hidden; animation: entra .18s ease-out;
 }
