@@ -20,6 +20,7 @@ class Opcoes:
     usar_pasta_destino: bool = False  # False: salva na pasta de cada PDF
     pasta_destino: str = ""
     geometria: str = ""
+    tema: str = "sistema"  # claro | escuro | sistema
 
 
 def caminho_config() -> Path:

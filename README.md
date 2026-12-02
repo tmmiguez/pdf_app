@@ -38,16 +38,23 @@ recusado. Com a opção desligada, o máximo é 10.000.000 bytes.
 
 O arquivo original nunca é alterado e nada é enviado para a internet.
 
+A janela usa o WebView2 do Windows (já instalado no Windows 10 e 11). Se ele não estiver
+disponível, o programa abre a janela clássica.
+
 ## Como usar
 
 1. Baixe o `CompressorPDF.exe` na página de [Releases](../../releases).
-2. Abra o programa e monte a fila: arraste PDFs (ou uma pasta) para a janela, ou clique em
-   **Adicionar PDFs**. Também dá para arrastar PDFs para cima do ícone do `.exe`.
-3. Clique em **Comprimir fila**. Cada arquivo é processado em sequência e a coluna
-   "Situação" mostra o resultado. Dê dois cliques em um item para abrir a pasta dele.
-4. Por padrão, os arquivos prontos ficam na mesma pasta de cada PDF. Em **Salvar os arquivos
-   prontos**, dá para escolher outra pasta; nesse caso, um PDF que já cabia no limite é
-   copiado para lá, para todos os prontos ficarem juntos. Os nomes são:
+2. Abra o programa e arraste PDFs (ou uma pasta) para a área pontilhada, ou clique nela
+   para selecionar arquivos. Também dá para arrastar PDFs para cima do ícone do `.exe`. Cada
+   arquivo aparece com nome, número de páginas e tamanho.
+3. Clique em **Comprimir**. O botão mostra o progresso, cada item mostra a etapa atual e o
+   cartão "Como a compressão funciona" destaca o nível que está sendo testado.
+4. Ao terminar, clique em **Conferir** em um item para ver o resultado dentro do programa:
+   páginas, zoom, comparação com o original e o resumo (antes, depois e redução). Dali dá
+   para abrir o arquivo ou a pasta.
+5. Por padrão, os arquivos prontos ficam na mesma pasta de cada PDF. Em **Salvar os arquivos prontos**, dá
+   para escolher outra pasta; nesse caso, um PDF que já cabia no limite é copiado para lá,
+   para todos os prontos ficarem juntos. Os nomes são:
    - `<nome>_comprimido.pdf`, quando a compressão bastou;
    - as partes, quando foi preciso dividir, com o nome definido em **Nome das partes**.
 
@@ -67,7 +74,7 @@ Exemplos: `{nome}_parte{parte}de{total}` (padrão), `{nome} - Parte {parte} de {
 
 ### Opções lembradas
 
-A margem de segurança, o modelo de nome, a pasta de destino, a última pasta usada e o tamanho da janela ficam
+A margem de segurança, o modelo de nome, a pasta de destino, a última pasta usada e o tema (claro, escuro ou do sistema) e o tamanho da janela ficam
 salvos em `%APPDATA%\CompressorPDF\config.json` e voltam na próxima vez que o programa abrir.
 
 > O Windows SmartScreen pode avisar que o programa não é reconhecido, porque o `.exe` não
