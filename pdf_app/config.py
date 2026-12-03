@@ -33,6 +33,11 @@ def caminho_config() -> Path:
     return Path.home() / ".config" / "compressor_pdf" / "config.json"
 
 
+def caminho_log() -> Path:
+    """Log de execução: fica junto das configurações do app, nunca na pasta dos PDFs."""
+    return caminho_config().with_name("log.txt")
+
+
 def carregar() -> Opcoes:
     """Lê as opções salvas. Se o arquivo não existir ou estiver corrompido, usa o padrão."""
     try:
