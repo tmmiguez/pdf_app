@@ -362,6 +362,17 @@ class Api:
                 d.close()
             self._docs.clear()
 
+    def dimensoes(self, caminho: str) -> dict:
+        """Largura e altura (em pontos) de cada página, para o visor montar a rolagem contínua."""
+        if not self._caminho_conhecido(caminho):
+            return {"ok": False, "erro": "Arquivo desconhecido."}
+        try:
+            with self._trava_docs:
+                d = self._doc(caminho)
+                return {"ok": True, "paginas": [[p.rect.width, p.rect.height] for p in d]}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "erro": str(e)}
+
     def renderizar(self, caminho: str, pagina: int, escala: float) -> dict:
         """Uma página como imagem PNG (data URL). Só para arquivos da fila e seus resultados."""
         if not self._caminho_conhecido(caminho):
