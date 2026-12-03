@@ -14,10 +14,10 @@ from pathlib import Path
 import pymupdf
 
 from .compressor import NIVEIS
+from .config import caminho_log
 from .log import _DATA, _FORMATO, configurar_log, get_logger
 from .processador import processar
 
-NOME_LOG = "pdf_app_log.txt"
 _RE_NIVEL = re.compile(r"nível (\d+)/(\d+)")
 
 
@@ -44,6 +44,16 @@ class _FilaHandler(logging.Handler):
             self.fila.put({"tipo": "etapa", "id": self.item_id, "etapa": "Dividindo em partes", "progresso": 0.9})
 
 
+def _arquivo_log() -> Path | None:
+    """O log vai para a pasta de configurações do app; se ela não puder ser criada, fica só na tela."""
+    caminho = caminho_log()
+    try:
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        return caminho
+    except OSError:
+        return None
+
+
 def _paginas(caminho: Path) -> int:
     try:
         with pymupdf.open(caminho) as d:
@@ -57,12 +67,7 @@ def executar(item_id: str, arquivo: Path, opcoes: dict, fila) -> None:
     modelo_nome, pasta_destino (str ou None)."""
     arquivo = Path(arquivo)
     pasta_destino = Path(opcoes["pasta_destino"]) if opcoes.get("pasta_destino") else None
-    pasta_log = pasta_destino or arquivo.parent
-    try:
-        pasta_log.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pasta_log = arquivo.parent
-    log = configurar_log(pasta_log / NOME_LOG, console=False)
+    log = configurar_log(_arquivo_log(), console=False)
     log.addHandler(_FilaHandler(fila, item_id))
     try:
         r = processar(

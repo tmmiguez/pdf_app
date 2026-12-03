@@ -32,7 +32,6 @@ except Exception:  # noqa: BLE001
     TkinterDnD = None
     DND_FILES = None
 
-NOME_LOG = "pdf_app_log.txt"
 PERSONALIZADO = "Personalizado"
 
 # Situações de cada item da fila
@@ -61,12 +60,9 @@ def _executar(
     thread congelava a janela. Em outro processo a janela continua respondendo e o log
     aparece em tempo real.
     """
-    pasta_log = pasta_destino or arquivo.parent
-    try:
-        pasta_log.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pasta_log = arquivo.parent
-    log = configurar_log(pasta_log / NOME_LOG, console=False)
+    from .trabalho import _arquivo_log
+
+    log = configurar_log(_arquivo_log(), console=False)
     log.addHandler(_FilaHandler(fila))
     try:
         r = processar(

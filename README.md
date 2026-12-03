@@ -33,8 +33,8 @@ recusado. Com a opção desligada, o máximo é 10.000.000 bytes.
    que altere o PDF, inclusive o Chrome); o que fica é a marca visual. Dá para desligar em
    **Opções**.
 
-4. **Registra tudo** em um log de execução, mostrado na janela e gravado em
-   `pdf_app_log.txt` na pasta do PDF.
+4. **Registra tudo** em um log de execução, mostrado na janela (cartão "Log de execução") e
+   gravado em `%APPDATA%\CompressorPDF\log.txt`, longe da pasta dos PDFs.
 
 O arquivo original nunca é alterado e nada é enviado para a internet.
 

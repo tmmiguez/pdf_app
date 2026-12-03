@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import logging.handlers
 from pathlib import Path
 
 LOGGER_NAME = "pdf_app"
@@ -34,7 +35,8 @@ def configurar_log(arquivo_log: Path | None = None, console: bool = True) -> log
         logger.addHandler(sh)
     if arquivo_log is not None:
         arquivo_log.parent.mkdir(parents=True, exist_ok=True)
-        fh = logging.FileHandler(arquivo_log, encoding="utf-8")
+        # Até ~1 MB por arquivo, guardando os 2 anteriores, para o log não crescer sem limite.
+        fh = logging.handlers.RotatingFileHandler(arquivo_log, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
         fh.setFormatter(formatter)
         logger.addHandler(fh)
     return logger

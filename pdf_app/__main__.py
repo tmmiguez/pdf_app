@@ -27,7 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limite", type=float, default=None, help="outro tamanho máximo, em MB (opcional)")
     args = p.parse_args(argv)
 
-    log = configurar_log(args.arquivo.parent / "pdf_app_log.txt")
+    from .trabalho import _arquivo_log
+
+    log = configurar_log(_arquivo_log())
     try:
         processar(
             args.arquivo,

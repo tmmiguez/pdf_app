@@ -1,6 +1,8 @@
 """Testes da ponte entre a interface web e o Python (sem abrir janela)."""
 
+import os
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -85,6 +87,9 @@ def test_fila_completa_com_divisao_e_assinatura(api, pdf_escaneado):
     assert "log" in tipos and "item" in tipos
     [item] = api.listar()
     assert item["situacao"] == "concluido", item["resultado"]
+    # o log não vai para a pasta do PDF, e sim para a pasta de configurações do app
+    assert not list(grande.parent.glob("*.txt"))
+    assert "autos.pdf" in (Path(os.environ["PDF_APP_CONFIG"]).with_name("log.txt")).read_text(encoding="utf-8")
 
 
 def test_coletar_pdfs_de_pastas(tmp_path):
