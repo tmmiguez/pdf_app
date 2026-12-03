@@ -319,8 +319,13 @@ h3 { font: 600 14px/1.3 var(--fonte-titulo); margin: 0; }
 .abas button[aria-selected="true"] { color: var(--texto); border-color: var(--texto-fraco); font-weight: 600; }
 .visor-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
 .palco { position: relative; overflow: auto; background: var(--palco); padding: 24px; text-align: center; }
-.palco img { box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px -8px rgba(0,0,0,.18); background: #fff; display: inline-block; max-width: none; }
-.carregando-pagina { position: absolute; top: 16px; right: 16px; color: var(--texto-suave); }
+.palco:focus { outline: none; }
+.folhas { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: min-content; }
+.folha {
+  position: relative; flex: none; background: #fff; display: grid; place-items: center; color: #a1a1aa;
+  box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px -8px rgba(0,0,0,.18);
+}
+.folha img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .resumo { border-left: 1px solid var(--borda); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
 .resumo h4 { margin: 0 0 8px; font: 600 12px/1.3 var(--fonte); color: var(--texto-suave); text-transform: uppercase; letter-spacing: .04em; }
 .reducao { font: 600 34px/1 var(--fonte-titulo); letter-spacing: -.02em; }

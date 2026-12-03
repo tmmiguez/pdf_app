@@ -43,7 +43,7 @@
     const f = fatorTexto();
     if (document.documentElement.style.zoom !== String(f)) {
       document.documentElement.style.zoom = String(f);
-      if (visor.item) visor.render();
+      visor.reescalar();
     }
     $$(".texto button").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.texto) === Math.round(f * 100))));
   }
@@ -250,7 +250,10 @@
 
   // ------------------------------------------------------------------ visor
   const visor = {
-    item: null, parte: 0, versao: "resultado", pagina: 0, total: 1, zoom: null, largura: 595, altura: 842, pedido: 0,
+    // Rolagem contínua: todas as páginas ficam empilhadas no palco, com o tamanho certo desde o
+    // início; só as que estão perto da área visível são renderizadas (e as distantes são descartadas).
+    item: null, parte: 0, versao: "resultado", pagina: 0, total: 1, zoom: null, geracao: 0,
+    dims: [], folhas: [], fila: new Set(), rodando: false,
 
     abrir(item) {
       this.item = item; this.parte = 0; this.versao = "resultado"; this.pagina = 0; this.zoom = null;
@@ -263,58 +266,145 @@
       $("#toast").hidden = true;
       $("#visor").hidden = false;
       this.marcarVersao();
-      this.render();
+      this.montar(0, 0);
+      $("#palco").focus({ preventScroll: true });
     },
-    fechar() { $("#visor").hidden = true; this.item = null; $("#pagina").removeAttribute("src"); estado.api.fechar_previa(); },
-    arquivoAtual() {
+    fechar() {
+      $("#visor").hidden = true; this.item = null; this.geracao++;
+      this.fila.clear(); $("#folhas").innerHTML = ""; this.folhas = [];
+      estado.api.fechar_previa();
+    },
+    caminhoAtual() {
       const r = this.item.resultado;
-      if (this.versao === "original") return { caminho: this.item.caminho, pagina: this.offset() + this.pagina };
-      return { caminho: r.arquivos[this.parte].caminho, pagina: this.pagina };
+      return this.versao === "original" ? this.item.caminho : r.arquivos[this.parte].caminho;
     },
     offset() {
       return this.item.resultado.arquivos.slice(0, this.parte).reduce((s, a) => s + (a.paginas || 0), 0);
     },
     paginasParte() { return this.item.resultado.arquivos[this.parte].paginas || 1; },
-    escalaAjuste() {
-      const palco = $("#palco");
-      return Math.max(0.3, (palco.clientWidth - 56) / this.largura);
+    // Página real no arquivo exibido (no original, a parte começa depois das páginas das partes anteriores).
+    paginaReal(i) { return this.versao === "original" ? this.offset() + i : i; },
+    escala() {
+      if (this.zoom !== null) return this.zoom;
+      const maior = Math.max(...this.dims.map((d) => d[0]), 1);
+      return Math.max(0.3, ($("#palco").clientWidth - 56) / maior);
     },
-    async render() {
-      // Uma renderização por vez; pedidos feitos no meio do caminho viram um só, com o estado mais recente.
-      if (!this.item) return;
-      if (this.ocupado) { this.pendente = true; return; }
-      this.ocupado = true;
-      try { await this._render(); } finally { this.ocupado = false; }
-      if (this.pendente) { this.pendente = false; this.render(); }
-    },
-    async _render() {
-      const pedido = ++this.pedido;
-      const { caminho, pagina } = this.arquivoAtual();
-      const zoom = this.zoom ?? this.escalaAjuste();
-      const dpr = (window.devicePixelRatio || 1) * fatorTexto();
-      $("#carregando-pagina").hidden = false;
-      const r = await estado.api.renderizar(caminho, pagina, zoom * dpr);
-      if (pedido !== this.pedido) return;
-      $("#carregando-pagina").hidden = true;
-      if (!r.ok) { toast(r.erro); return; }
-      this.largura = r.largura; this.altura = r.altura;
-      const img = $("#pagina");
-      img.src = r.img;
-      img.style.width = Math.round(r.largura * zoom) + "px";
+
+    // (Re)constrói a pilha de páginas e volta à página `pagina`, mantendo a fração já rolada dela.
+    async montar(pagina, fracao) {
+      const geracao = ++this.geracao;
+      this.fila.clear();
+      const caminho = this.caminhoAtual();
+      const d = await estado.api.dimensoes(caminho);
+      if (geracao !== this.geracao || !this.item) return;
+      if (!d.ok) { toast(d.erro); return; }
       this.total = this.paginasParte();
+      const ini = this.paginaReal(0);
+      this.dims = Array.from({ length: this.total }, (_, i) => d.paginas[Math.min(ini + i, d.paginas.length - 1)] || [595, 842]);
+      this.caminho = caminho;
+      this.aplicarEscala(pagina, fracao);
+    },
+    aplicarEscala(pagina, fracao) {
+      const geracao = ++this.geracao;
+      this.fila.clear();
+      const z = this.escala();
+      this.escalaAtual = z;
+      const cont = $("#folhas");
+      cont.innerHTML = this.dims.map(([w, h], i) =>
+        `<div class="folha" data-i="${i}" style="width:${Math.round(w * z)}px;height:${Math.round(h * z)}px"><span class="spinner"></span></div>`).join("");
+      this.folhas = $$("#folhas .folha");
+      this.geracaoMontada = geracao;
+      this.observar();
+      this.irPara(pagina, fracao, true);
+      $("#zoom-info").textContent = this.zoom === null ? "Ajustar" : Math.round(z * 100) + "%";
+    },
+    observar() {
+      this.obs?.disconnect(); this.obsLonge?.disconnect();
+      const palco = $("#palco");
+      this.obs = new IntersectionObserver((ents) => {
+        for (const e of ents) if (e.isIntersecting) this.pedir(Number(e.target.dataset.i));
+      }, { root: palco, rootMargin: "800px 0px" });
+      // Longe da vista: libera a imagem para não acumular memória em arquivos grandes.
+      this.obsLonge = new IntersectionObserver((ents) => {
+        for (const e of ents) {
+          if (e.isIntersecting) continue;
+          const f = e.target, img = f.querySelector("img");
+          if (img) { img.remove(); f.classList.remove("pronta"); f.insertAdjacentHTML("beforeend", '<span class="spinner"></span>'); }
+          this.fila.delete(Number(f.dataset.i));
+        }
+      }, { root: palco, rootMargin: "4000px 0px" });
+      this.folhas.forEach((f) => { this.obs.observe(f); this.obsLonge.observe(f); });
+    },
+    pedir(i) {
+      const f = this.folhas[i];
+      if (!f || f.classList.contains("pronta")) return;
+      this.fila.add(i);
+      this.processar();
+    },
+    async processar() {
+      // Uma página por vez, sempre a mais próxima da que está na tela.
+      if (this.rodando) return;
+      this.rodando = true;
+      try {
+        while (this.fila.size && this.item) {
+          const i = [...this.fila].sort((a, b) => Math.abs(a - this.pagina) - Math.abs(b - this.pagina))[0];
+          this.fila.delete(i);
+          const geracao = this.geracaoMontada, f = this.folhas[i];
+          if (!f || f.classList.contains("pronta")) continue;
+          const dpr = (window.devicePixelRatio || 1) * fatorTexto();
+          const r = await estado.api.renderizar(this.caminho, this.paginaReal(i), this.escalaAtual * dpr);
+          if (geracao !== this.geracaoMontada || !this.item) continue;
+          if (!r.ok) { toast(r.erro); continue; }
+          f.innerHTML = `<img alt="Página ${i + 1}" src="${r.img}">`;
+          f.classList.add("pronta");
+        }
+      } finally { this.rodando = false; }
+    },
+    // Página atual = a que cruza a linha a 35% do topo da área visível.
+    aoRolar() {
+      if (!this.item || !this.folhas.length) return;
+      if (performance.now() < (this.ignorarRolagemAte || 0)) return;  // rolagem feita por irPara
+      const palco = $("#palco");
+      const linha = palco.scrollTop + palco.clientHeight * 0.35;
+      let i = 0;
+      while (i < this.folhas.length - 1 && this.folhas[i + 1].offsetTop <= linha) i++;
+      this.pagina = i;
+      this.atualizarNavegacao();
+    },
+    atualizarNavegacao() {
       $("#pag-info").textContent = `${this.pagina + 1} / ${this.total}`;
-      $("#zoom-info").textContent = this.zoom === null ? "Ajustar" : Math.round(zoom * 100) + "%";
       $("#pag-ant").disabled = this.pagina <= 0;
       $("#pag-prox").disabled = this.pagina >= this.total - 1;
     },
-    irPara(n) {
-      const novo = Math.max(0, Math.min(n, this.paginasParte() - 1));
-      if (novo !== this.pagina) { this.pagina = novo; $("#palco").scrollTop = 0; this.render(); }
+    fracaoAtual() {
+      const f = this.folhas[this.pagina];
+      if (!f) return 0;
+      return Math.max(0, Math.min(1, ($("#palco").scrollTop - f.offsetTop + 24) / f.offsetHeight));
     },
+    irPara(n, fracao = 0, instantaneo = false) {
+      const novo = Math.max(0, Math.min(n, this.total - 1));
+      const f = this.folhas[novo];
+      if (!f) return;
+      this.pagina = novo;
+      this.ignorarRolagemAte = performance.now() + 120;
+      $("#palco").scrollTo({ top: f.offsetTop - 24 + fracao * f.offsetHeight, behavior: "instant" });
+      this.atualizarNavegacao();
+    },
+    reescalar() { if (this.item && this.dims.length) this.aplicarEscala(this.pagina, this.fracaoAtual()); },
     ajustarZoom(fator) {
-      const atual = this.zoom ?? this.escalaAjuste();
+      const atual = this.zoom ?? this.escala();
       this.zoom = Math.max(0.25, Math.min(4, Math.round(atual * fator * 20) / 20));
-      this.render();
+      this.reescalar();
+    },
+    trocarVersao(v) {
+      if (v === this.versao) return;
+      const p = this.pagina, fr = this.fracaoAtual();
+      this.versao = v; this.marcarVersao(); this.montar(p, fr);
+    },
+    trocarParte(n) {
+      this.parte = n; this.pagina = 0;
+      $$("#visor-partes button").forEach((x) => x.setAttribute("aria-selected", String(Number(x.dataset.parte) === n)));
+      this.montar(0, 0);
     },
     marcarVersao() {
       $$("[data-versao]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.versao === this.versao)));
@@ -341,7 +431,7 @@
         </div>
         <div class="detalhes">${detalhes}</div>
         <div><h4>${r.arquivos.length > 1 ? "Arquivos gerados" : "Arquivo gerado"}</h4><div class="lista-partes">${partes}</div></div>
-        <p class="texto-suave">Use <b>Original</b> no topo para comparar a mesma página antes da compressão.</p>
+        <p class="texto-suave">Role para percorrer as páginas. Use <b>Original</b> no topo para comparar o mesmo trecho antes da compressão.</p>
         <div class="acoes">
           <button class="botao primario" data-resumo="pasta">${ICONE_PASTA}Abrir pasta</button>
           <button class="botao contorno" data-resumo="abrir">Abrir no leitor de PDF</button>
@@ -429,14 +519,18 @@
     $("#pag-prox").addEventListener("click", () => visor.irPara(visor.pagina + 1));
     $("#zoom-mais").addEventListener("click", () => visor.ajustarZoom(1.25));
     $("#zoom-menos").addEventListener("click", () => visor.ajustarZoom(0.8));
-    $("#zoom-info").addEventListener("click", () => { visor.zoom = null; visor.render(); });
-    $$("[data-versao]").forEach((b) => b.addEventListener("click", () => { visor.versao = b.dataset.versao; visor.marcarVersao(); visor.render(); }));
+    $("#zoom-info").addEventListener("click", () => { visor.zoom = null; visor.reescalar(); });
+    $$("[data-versao]").forEach((b) => b.addEventListener("click", () => visor.trocarVersao(b.dataset.versao)));
+    let rolando = false;
+    $("#palco").addEventListener("scroll", () => {
+      if (rolando) return;
+      rolando = true;
+      requestAnimationFrame(() => { rolando = false; visor.aoRolar(); });
+    }, { passive: true });
     $("#visor-partes").addEventListener("click", (e) => {
       const b = e.target.closest("[data-parte]");
       if (!b) return;
-      visor.parte = Number(b.dataset.parte); visor.pagina = 0;
-      $$("#visor-partes button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      visor.render();
+      visor.trocarParte(Number(b.dataset.parte));
     });
     $("#resumo").addEventListener("click", (e) => {
       const b = e.target.closest("[data-resumo]");
@@ -448,13 +542,17 @@
     document.addEventListener("keydown", (e) => {
       if ($("#visor").hidden) return;
       if (e.key === "Escape") visor.fechar();
-      else if (e.key === "ArrowRight" || e.key === "PageDown") visor.irPara(visor.pagina + 1);
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") visor.irPara(visor.pagina - 1);
+      else if (e.key === "ArrowRight") visor.irPara(visor.pagina + 1);
+      else if (e.key === "ArrowLeft") visor.irPara(visor.pagina - 1);
       else if (e.key === "+" || e.key === "=") visor.ajustarZoom(1.25);
       else if (e.key === "-") visor.ajustarZoom(0.8);
-      else if (e.key === "0") { visor.zoom = null; visor.render(); }
+      else if (e.key === "0") { visor.zoom = null; visor.reescalar(); }
     });
-    window.addEventListener("resize", () => { if (visor.item && visor.zoom === null) visor.render(); });
+    let tempoResize;
+    window.addEventListener("resize", () => {
+      clearTimeout(tempoResize);
+      tempoResize = setTimeout(() => { if (visor.zoom === null) visor.reescalar(); }, 150);
+    });
   }
 
   async function iniciar() {

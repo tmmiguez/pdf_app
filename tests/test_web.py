@@ -99,3 +99,11 @@ def test_tamanho_do_texto(api):
     assert api.salvar_opcoes({"tamanho_texto": 130})["tamanho_texto"] == 130
     assert api.salvar_opcoes({"tamanho_texto": 500})["tamanho_texto"] == 130  # valor fora da lista é ignorado
     assert Api().opcoes.tamanho_texto == 130
+
+
+def test_dimensoes_das_paginas(api, pdf_escaneado):
+    pdf = pdf_escaneado(3)
+    assert not api.dimensoes(str(pdf))["ok"]  # ainda não está na fila
+    api.adicionar([str(pdf)])
+    r = api.dimensoes(str(pdf))
+    assert r["ok"] and len(r["paginas"]) == 3 and all(w > 0 and h > 0 for w, h in r["paginas"])

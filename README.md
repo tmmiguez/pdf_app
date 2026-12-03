@@ -50,7 +50,7 @@ disponível, o programa abre a janela clássica.
 3. Clique em **Comprimir**. O botão mostra o progresso, cada item mostra a etapa atual e o
    cartão "Como a compressão funciona" destaca o nível que está sendo testado.
 4. Ao terminar, clique em **Conferir** em um item para ver o resultado dentro do programa:
-   páginas, zoom, comparação com o original e o resumo (antes, depois e redução). Dali dá
+   rolagem contínua pelas páginas, zoom, comparação com o original e o resumo (antes, depois e redução). Dali dá
    para abrir o arquivo ou a pasta.
 5. Por padrão, os arquivos prontos ficam na mesma pasta de cada PDF. Em **Salvar os arquivos prontos**, dá
    para escolher outra pasta; nesse caso, um PDF que já cabia no limite é copiado para lá,
