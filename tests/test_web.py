@@ -1,0 +1,101 @@
+"""Testes da ponte entre a interface web e o Python (sem abrir janela)."""
+
+import threading
+
+import pytest
+
+from conftest import adicionar_assinatura_visivel
+from pdf_app.web import Api, coletar_pdfs
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("PDF_APP_CONFIG", str(tmp_path / "cfg" / "config.json"))
+    eventos = []
+    a = Api(eventos.append)
+    a.eventos = eventos
+    yield a
+    a.encerrar()
+
+
+def test_estado_inicial_traz_opcoes_presets_e_niveis(api):
+    e = api.estado_inicial()
+    assert e["opcoes"]["usar_margem"] is True
+    assert e["opcoes"]["fixar_anotacoes"] is True
+    assert e["opcoes"]["tema"] == "sistema"
+    assert len(e["niveis"]) == 5 and e["niveis"][0]["dpi"] is None
+    assert e["presets"]
+
+
+def test_adicionar_traz_paginas_e_tamanho_e_ignora_duplicados(api, pdf_escaneado, tmp_path):
+    pdf = pdf_escaneado(2)
+    (tmp_path / "nota.txt").write_text("x")
+    r = api.adicionar([str(pdf), str(pdf), str(tmp_path / "nota.txt")])
+    assert r == {"novos": 1, "ignorados": 1}
+    [item] = api.listar()
+    assert item["paginas"] == 2 and item["tamanho"] == pdf.stat().st_size
+    assert api.eventos[-1]["tipo"] == "itens"
+
+
+def test_salvar_opcoes_persiste_e_recusa_modelo_invalido(api):
+    o = api.salvar_opcoes({"usar_margem": False, "tema": "escuro", "modelo_nome": "{nome}_{parte}"})
+    assert o["usar_margem"] is False and o["tema"] == "escuro" and o["modelo_nome"] == "{nome}_{parte}"
+    o = api.salvar_opcoes({"modelo_nome": "{nome}", "tema": "roxo"})
+    assert o["modelo_nome"] == "{nome}_{parte}" and o["tema"] == "escuro"
+    assert Api().opcoes.tema == "escuro"  # relido do disco
+
+
+def test_previa_nome(api):
+    assert api.previa_nome("{nome} - Parte {parte}")["exemplo"] == "processo - Parte 1.pdf"
+    assert not api.previa_nome("{nome}")["ok"]
+
+
+def test_renderizar_so_arquivos_conhecidos(api, pdf_escaneado, tmp_path):
+    pdf = pdf_escaneado(1)
+    assert not api.renderizar(str(pdf), 0, 1)["ok"]  # ainda não está na fila
+    api.adicionar([str(pdf)])
+    r = api.renderizar(str(pdf), 5, 0.5)  # página fora do intervalo vira a última
+    assert r["ok"] and r["total"] == 1 and r["pagina"] == 0 and r["img"].startswith("data:image/png;base64,")
+
+
+def test_fila_completa_com_divisao_e_assinatura(api, pdf_escaneado):
+    """Roda a fila de verdade (processo separado) e confere os eventos e o resultado."""
+    grande = adicionar_assinatura_visivel(pdf_escaneado(3, "autos.pdf"))
+    api.adicionar([str(grande)])
+    fim = threading.Event()
+    enviar_original = api._enviar
+
+    def enviar(e):
+        enviar_original(e)
+        if e["tipo"] == "fila_concluida":
+            fim.set()
+
+    api._enviar = enviar
+    # limite artificialmente baixo para forçar a divisão: 0,25 MB
+    import pdf_app.processador as proc
+
+    original = proc.tamanho_maximo_mb
+    proc.tamanho_maximo_mb = lambda usar_margem: 0.25
+    try:
+        assert api.iniciar() == {"ok": True}
+        assert fim.wait(180)
+    finally:
+        proc.tamanho_maximo_mb = original
+    tipos = [e["tipo"] for e in api.eventos]
+    assert "log" in tipos and "item" in tipos
+    [item] = api.listar()
+    assert item["situacao"] == "concluido", item["resultado"]
+
+
+def test_coletar_pdfs_de_pastas(tmp_path):
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    (tmp_path / "b.txt").write_text("x")
+    pdfs, ignorados = coletar_pdfs([str(tmp_path), str(tmp_path / "b.txt")])
+    assert [p.name for p in pdfs] == ["a.pdf"] and ignorados == 1
+
+
+def test_tamanho_do_texto(api):
+    assert api.estado_inicial()["opcoes"]["tamanho_texto"] == 100
+    assert api.salvar_opcoes({"tamanho_texto": 130})["tamanho_texto"] == 130
+    assert api.salvar_opcoes({"tamanho_texto": 500})["tamanho_texto"] == 130  # valor fora da lista é ignorado
+    assert Api().opcoes.tamanho_texto == 130
