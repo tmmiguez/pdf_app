@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-import pymupdf
+from ._mupdf import pymupdf  # carregado no primeiro uso
 
 from .log import formatar_tamanho, get_logger
 from .nomes import MODELO_PADRAO, ModeloInvalido, renderizar, validar

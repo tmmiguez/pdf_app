@@ -43,7 +43,11 @@ disponível, o programa abre a janela clássica.
 
 ## Como usar
 
-1. Baixe o `CompressorPDF.exe` na página de [Releases](../../releases).
+1. Baixe o `CompressorPDF-Instalador.exe` na página de [Releases](../../releases) e abra-o. Ele
+   instala só para o seu usuário (não pede senha de administrador) e cria um atalho no menu
+   Iniciar. Para atualizar, basta rodar o instalador da versão nova; suas opções são mantidas.
+   Se preferir não instalar, baixe o `CompressorPDF-portatil.zip`, extraia a pasta inteira e
+   abra o `CompressorPDF.exe` de dentro dela.
 2. Abra o programa e arraste PDFs (ou uma pasta) para a área pontilhada, ou clique nela
    para selecionar arquivos. Também dá para arrastar PDFs para cima do ícone do `.exe`. Cada
    arquivo aparece com nome, número de páginas e tamanho.
@@ -89,8 +93,15 @@ python -m pdf_app arquivo.pdf [--sem-margem]   # linha de comando
 python app.py               # janela
 ```
 
-O executável é gerado pelo GitHub Actions (`.github/workflows/build.yml`) em uma máquina
-Windows. A cada merge no `main`, o `.exe` é publicado em Releases com a versão de
-`pdf_app/__init__.py` (`__version__`). Para lançar uma versão nova, aumente esse número.
+O programa é gerado pelo GitHub Actions (`.github/workflows/build.yml`) em uma máquina
+Windows, com o PyInstaller em modo pasta (`--onedir`) e o instalador do Inno Setup
+(`instalador/CompressorPDF.iss`). A cada merge no `main`, o instalador e o zip portátil são
+publicados em Releases com a versão de `pdf_app/__init__.py` (`__version__`). Para lançar uma
+versão nova, aumente esse número.
+
+Por que não um `.exe` único: nesse formato o Windows extrai o programa inteiro (~150 MB, quase
+tudo PyMuPDF e WebView) para uma pasta temporária a cada abertura, e o antivírus confere tudo
+de novo; era isso que fazia a janela demorar a aparecer. Pelo mesmo motivo, o PyMuPDF só é
+carregado em segundo plano depois que a janela começa a abrir (`pdf_app/_mupdf.py`).
 
 Usa [PyMuPDF](https://pymupdf.readthedocs.io/) (licença AGPL).

@@ -112,3 +112,21 @@ def test_dimensoes_das_paginas(api, pdf_escaneado):
     api.adicionar([str(pdf)])
     r = api.dimensoes(str(pdf))
     assert r["ok"] and len(r["paginas"]) == 3 and all(w > 0 and h > 0 for w, h in r["paginas"])
+
+
+def test_importar_interface_nao_carrega_pymupdf():
+    """A janela abre antes de o PyMuPDF (pesado) terminar de carregar."""
+    import subprocess
+    import sys
+
+    codigo = "import sys, pdf_app.web, pdf_app.trabalho; assert 'pymupdf' not in sys.modules, 'carregou'"
+    subprocess.run([sys.executable, "-c", codigo], check=True)
+
+
+def test_pymupdf_preguicoso_funciona(tmp_path):
+    from pdf_app._mupdf import carregar, pymupdf
+
+    with pymupdf.open() as d:
+        d.new_page()
+        assert d.page_count == 1
+    assert carregar().Document is pymupdf.Document

@@ -18,7 +18,8 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pymupdf
+from . import _mupdf
+from ._mupdf import pymupdf  # carregado no primeiro uso
 
 from . import __version__, config
 from .compressor import NIVEIS
@@ -421,6 +422,8 @@ def _ligar_arrastar_e_soltar(janela, api: Api) -> None:
 
 
 def main() -> None:
+    # O PyMuPDF (pesado) carrega em segundo plano enquanto a janela abre, em vez de antes dela.
+    threading.Thread(target=_mupdf.carregar, name="carregar-pymupdf", daemon=True).start()
     import webview
 
     multiprocessing.freeze_support()

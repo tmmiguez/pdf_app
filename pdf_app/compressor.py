@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pymupdf
+from ._mupdf import pymupdf  # carregado no primeiro uso
 
 from .log import formatar_tamanho, get_logger
 

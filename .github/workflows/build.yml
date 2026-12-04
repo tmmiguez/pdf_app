@@ -28,27 +28,52 @@ jobs:
       - name: Testes
         run: python -m pytest -q
 
-      - name: Gerar executável
+      # Modo pasta (--onedir): o programa abre direto, sem extrair ~150 MB para a pasta
+      # temporária a cada início (era isso que travava a abertura do .exe único).
+      - name: Gerar o programa
         run: >
-          pyinstaller --onefile --windowed --name CompressorPDF
+          pyinstaller --onedir --windowed --noconfirm --name CompressorPDF
           --collect-all pymupdf --collect-all tkinterdnd2 --collect-all webview
           --add-data "pdf_app/ui;pdf_app/ui" app.py
-
-      - name: Conferir executável
-        shell: pwsh
-        run: Get-Item dist/CompressorPDF.exe | Select-Object Name, Length
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CompressorPDF
-          path: dist/CompressorPDF.exe
 
       - name: Ler a versão do app
         id: versao
         shell: pwsh
         run: |
           $v = python -c "import pdf_app; print(pdf_app.__version__)"
+          "versao=$v" >> $env:GITHUB_OUTPUT
           "tag=v$v" >> $env:GITHUB_OUTPUT
+
+      - name: Gerar o instalador e a versão portátil
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc /Q "/DVersao=${{ steps.versao.outputs.versao }}" instalador/CompressorPDF.iss
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar o instalador" }
+          Compress-Archive -Path dist/CompressorPDF -DestinationPath dist/CompressorPDF-portatil.zip
+          Get-Item dist/CompressorPDF-Instalador.exe, dist/CompressorPDF-portatil.zip | Select-Object Name, Length
+
+      - name: Testar se o programa abre
+        continue-on-error: true  # o servidor do GitHub nem sempre tem tela para a janela
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/CompressorPDF/CompressorPDF.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "O programa fechou sozinho (código $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CompressorPDF-Instalador
+          path: dist/CompressorPDF-Instalador.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CompressorPDF-portatil
+          path: dist/CompressorPDF/
 
       # A cada merge no main, publica (ou atualiza) a versão definida em pdf_app/__init__.py.
       # Para lançar uma versão nova, basta aumentar __version__.
@@ -59,5 +84,7 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.versao.outputs.tag }}
           name: Compressor de PDF ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.versao.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          files: dist/CompressorPDF.exe
+          files: |
+            dist/CompressorPDF-Instalador.exe
+            dist/CompressorPDF-portatil.zip
           fail_on_unmatched_files: true
