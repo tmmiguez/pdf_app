@@ -42,9 +42,17 @@ NIVEIS: tuple[Nivel, ...] = (
 # Não descemos abaixo de 100 DPI para manter o texto legível. Se nem assim
 # couber no limite, o caminho é dividir o arquivo em partes.
 
-# Modo "Comprimir e dividir": só a otimização sem perda e o nível leve, para preservar a
-# qualidade; o que ainda não couber é dividido em partes.
-NIVEIS_LEVES: tuple[Nivel, ...] = NIVEIS[:2]
+# Modo "Comprimir e dividir": comprime só até o nível escolhido (padrão: leve), para
+# preservar a qualidade; o que ainda não couber é dividido em partes.
+NIVEL_MAXIMO_PADRAO = "leve"
+
+
+def niveis_ate(nome: str) -> tuple[Nivel, ...]:
+    """Níveis do mais leve até `nome` (inclusive)."""
+    nomes = [n.nome for n in NIVEIS]
+    if nome not in nomes:
+        raise ValueError(f"Nível desconhecido: {nome}")
+    return NIVEIS[: nomes.index(nome) + 1]
 
 
 def _opcoes(nivel: Nivel) -> pymupdf.mupdf.PdfImageRewriterOptions:

@@ -77,6 +77,7 @@ def executar(item_id: str, arquivo: Path, opcoes: dict, fila) -> None:
             pasta_saida=pasta_destino,
             fixar_anotacoes=opcoes.get("fixar_anotacoes", True),
             modo=opcoes.get("modo") or "comprimir",
+            nivel_maximo=opcoes.get("nivel_maximo") or "leve",
         )
         arquivos = [
             {"caminho": str(a), "nome": a.name, "tamanho": a.stat().st_size, "paginas": _paginas(a)}

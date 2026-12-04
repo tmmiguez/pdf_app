@@ -68,3 +68,17 @@ def test_comprimir_e_dividir_usa_so_compressao_leve(pdf_escaneado):
 def test_modo_desconhecido(pdf_escaneado):
     with pytest.raises(ValueError):
         processar(pdf_escaneado(1), modo="outro")
+
+
+def test_comprimir_e_dividir_ate_o_nivel_escolhido(pdf_escaneado):
+    pdf = pdf_escaneado(4)
+    limite_mb = pdf.stat().st_size / 1_000_000 / 40  # nem o máximo basta: divide no fim
+    r = processar(pdf, limite_mb=limite_mb, modo="comprimir_dividir", nivel_maximo="forte")
+    assert [n for n, _ in r.compressao.tentativas] == ["sem perda", "leve", "médio", "forte"]
+    assert r.divisao is not None
+    assert all(a.stat().st_size <= limite_mb * 1_000_000 for a in r.arquivos)
+
+
+def test_nivel_desconhecido(pdf_escaneado):
+    with pytest.raises(ValueError):
+        processar(pdf_escaneado(1), modo="comprimir_dividir", nivel_maximo="extremo")

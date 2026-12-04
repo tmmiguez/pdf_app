@@ -121,3 +121,10 @@ def test_modo_padrao_e_persistido(api):
     assert api.salvar_opcoes({"modo": "dividir"})["modo"] == "dividir"
     assert api.salvar_opcoes({"modo": "xyz"})["modo"] == "dividir"  # valor inválido é ignorado
     assert Api().opcoes.modo == "dividir"
+
+
+def test_nivel_maximo_persistido(api):
+    assert api.estado_inicial()["opcoes"]["nivel_maximo"] == "leve"
+    assert api.salvar_opcoes({"nivel_maximo": "forte"})["nivel_maximo"] == "forte"
+    assert api.salvar_opcoes({"nivel_maximo": "sem perda"})["nivel_maximo"] == "forte"  # não é escolha válida
+    assert Api().opcoes.nivel_maximo == "forte"

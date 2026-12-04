@@ -2,8 +2,8 @@
 
     comprimir          comprime (todos os níveis) e, se ainda não couber, divide em partes
     dividir            só divide em partes, sem mexer nas imagens
-    comprimir_dividir  compressão leve (sem perda + 200 DPI) e divide o que não couber,
-                       preservando a qualidade
+    comprimir_dividir  comprime só até o nível escolhido (padrão: leve) e divide o que
+                       não couber, preservando a qualidade
 """
 
 from __future__ import annotations
@@ -19,9 +19,10 @@ from .compressor import (
     LIMITE_COM_MARGEM_MB,
     LIMITE_PADRAO_MB,
     NIVEIS,
-    NIVEIS_LEVES,
+    NIVEL_MAXIMO_PADRAO,
     ResultadoCompressao,
     comprimir,
+    niveis_ate,
 )
 from .divisor import ResultadoDivisao, dividir
 from .log import formatar_tamanho, get_logger
@@ -30,7 +31,7 @@ from .nomes import MODELO_PADRAO, validar
 MODOS: dict[str, str] = {
     "comprimir": "Comprimir (divide só se precisar)",
     "dividir": "Apenas dividir",
-    "comprimir_dividir": "Comprimir (leve) e dividir",
+    "comprimir_dividir": "Comprimir e dividir",
 }
 MODO_PADRAO = "comprimir"
 
@@ -76,6 +77,7 @@ def processar(
     modelo_nome: str = MODELO_PADRAO,
     fixar_anotacoes: bool = True,
     modo: str = MODO_PADRAO,
+    nivel_maximo: str = NIVEL_MAXIMO_PADRAO,
 ) -> ResultadoFinal:
     """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
     sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
@@ -83,17 +85,22 @@ def processar(
 
     limite_mb: substitui os valores acima (usado nos testes e na linha de comando).
     modo: "comprimir", "dividir" ou "comprimir_dividir" (ver MODOS).
+    nivel_maximo: no modo "comprimir_dividir", o nível mais forte a tentar antes de dividir.
     """
     log = get_logger()
     if modo not in MODOS:
         raise ValueError(f"Modo desconhecido: {modo}")
+    niveis = niveis_ate(nivel_maximo) if modo == "comprimir_dividir" else NIVEIS  # valida cedo
     origem = Path(origem)
     modelo_nome = validar(modelo_nome)  # falha cedo, antes de comprimir
     alvo_mb = limite_mb if limite_mb is not None else tamanho_maximo_mb(usar_margem)
     inicio = time.perf_counter()
     log.info("=" * 70)
     log.info("Início do processamento")
-    log.info("Modo: %s", MODOS[modo])
+    if modo == "comprimir_dividir":
+        log.info("Modo: %s (compressão até o nível '%s')", MODOS[modo], nivel_maximo)
+    else:
+        log.info("Modo: %s", MODOS[modo])
     if limite_mb is None:
         log.info(
             "Margem de segurança: %s; tamanho máximo dos arquivos gerados: %s bytes",
@@ -114,7 +121,6 @@ def processar(
     if modo == "dividir":
         rc = _sem_compressao(origem, alvo_mb)
     else:
-        niveis = NIVEIS_LEVES if modo == "comprimir_dividir" else NIVEIS
         rc = comprimir(origem, alvo_mb, pasta_saida, fixar_anotacoes=fixar_anotacoes, niveis=niveis)
 
     if rc.abaixo_do_limite:

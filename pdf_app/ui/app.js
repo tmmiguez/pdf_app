@@ -21,7 +21,6 @@
     opcoes: {},
     presets: {},
     niveis: [],
-    niveisLeves: 2,
     itens: [],
     rodando: false,
     etapa: {}, // id -> {texto, progresso, indice}
@@ -63,8 +62,8 @@
     },
     comprimir_dividir: {
       verbo: "Comprimir e dividir", gerundio: "Processando", titulo: "Como funciona: comprimir e dividir",
-      desc: "Compressão leve, que preserva a qualidade, e divide em partes o que ainda passar do limite.",
-      como: "O app aplica só a compressão <b>sem perda</b> e o nível <b>leve</b>. Se o arquivo ainda passar do limite, ele é dividido em partes iguais, em vez de reduzir mais a qualidade.",
+      desc: "Comprime só até o nível escolhido abaixo e divide em partes o que ainda passar do limite.",
+      como: "O app testa os níveis do mais leve até o <b>nível escolhido</b>, sem passar dele. Se o arquivo ainda passar do limite, ele é dividido em partes iguais, em vez de reduzir mais a qualidade.",
     },
   };
   const modo = () => MODOS[estado.opcoes.modo] || MODOS.comprimir;
@@ -82,7 +81,10 @@
     $("#modo-desc").textContent = modo().desc;
     $("#como-titulo").textContent = modo().titulo;
     $("#como-texto").innerHTML = modo().como;
-    if (estado.modoMontado !== o.modo) { estado.modoMontado = o.modo; montarEtapas(); }
+    $("#campo-nivel").hidden = o.modo !== "comprimir_dividir";
+    $("#nivel-maximo").value = o.nivel_maximo || "leve";
+    const chave = o.modo + "|" + o.nivel_maximo;
+    if (estado.modoMontado !== chave) { estado.modoMontado = chave; montarEtapas(); }
     renderBotao();
     const preset = Object.entries(estado.presets).find(([, m]) => m === o.modelo_nome);
     const sel = $("#preset");
@@ -113,7 +115,8 @@
   function montarEtapas() {
     const ol = $("#etapas");
     const m = estado.opcoes.modo || "comprimir";
-    const niveis = m === "dividir" ? [] : m === "comprimir_dividir" ? estado.niveis.slice(0, estado.niveisLeves) : estado.niveis;
+    const corte = estado.niveis.findIndex((n) => n.nome === (estado.opcoes.nivel_maximo || "leve"));
+    const niveis = m === "dividir" ? [] : m === "comprimir_dividir" ? estado.niveis.slice(0, (corte < 0 ? 1 : corte) + 1) : estado.niveis;
     const linhas = niveis.map((n, i) => {
       const det = n.dpi ? `<span class="badge mono">${n.dpi} DPI · q${n.qualidade}</span>` : `<span class="badge">sem perda</span>`;
       const nome = n.dpi ? `Nível ${n.nome}` : "Otimização sem perda";
@@ -510,6 +513,9 @@
     });
 
     $$("[data-modo]").forEach((b) => b.addEventListener("click", () => { if (!estado.rodando) salvar({ modo: b.dataset.modo }); }));
+    $("#nivel-maximo").innerHTML = estado.niveis.filter((n) => n.dpi)
+      .map((n) => `<option value="${esc(n.nome)}">${esc(n.nome[0].toUpperCase() + n.nome.slice(1))} (${n.dpi} DPI, qualidade ${n.qualidade})</option>`).join("");
+    $("#nivel-maximo").addEventListener("change", (e) => salvar({ nivel_maximo: e.target.value }));
     $$(".switch").forEach((s) => s.addEventListener("click", (e) => {
       e.preventDefault();
       salvar({ [s.dataset.opcao]: s.getAttribute("aria-checked") !== "true" });
@@ -595,7 +601,6 @@
     estado.opcoes = ini.opcoes;
     estado.presets = ini.presets;
     estado.niveis = ini.niveis;
-    estado.niveisLeves = ini.niveis_leves || 2;
     estado.itens = ini.itens || [];
     document.title = `Compressor de PDF ${ini.versao}`;
     montarEtapas();

@@ -54,6 +54,7 @@ class _FilaHandler(logging.Handler):
 def _executar(
     arquivo: Path, usar_margem: bool, fixar_anotacoes: bool, modelo_nome: str, pasta_destino: Path | None, fila,
     modo: str = "comprimir",
+    nivel_maximo: str = "leve",
 ) -> None:
     """Processa UM arquivo, em um processo separado.
 
@@ -73,6 +74,7 @@ def _executar(
             pasta_saida=pasta_destino,
             fixar_anotacoes=fixar_anotacoes,
             modo=modo,
+            nivel_maximo=nivel_maximo,
         )
         if r.divisao:
             resumo = f"Dividido em {len(r.arquivos)} partes"
@@ -407,6 +409,7 @@ class App:
                 self._pasta_destino(),
                 self.fila,
                 self.var_modo.get(),
+                self.opcoes.nivel_maximo,
             ),
             daemon=True,
         )

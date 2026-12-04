@@ -21,13 +21,14 @@ from pathlib import Path
 import pymupdf
 
 from . import __version__, config
-from .compressor import NIVEIS, NIVEIS_LEVES
+from .compressor import NIVEIS
 from .nomes import PRESETS, ModeloInvalido, exemplo, validar
 from .processador import MODOS
 from .trabalho import executar
 
 PASTA_UI = Path(__file__).with_name("ui")
 TAMANHOS_TEXTO = (100, 115, 130)
+NIVEIS_DE_CORTE = tuple(n.nome for n in NIVEIS if n.dpi is not None)  # escolhas do modo comprimir_dividir
 
 
 @dataclass
@@ -111,7 +112,6 @@ class Api:
             "niveis": [
                 {"nome": n.nome, "dpi": n.dpi, "qualidade": n.qualidade} for n in NIVEIS
             ],
-            "niveis_leves": len(NIVEIS_LEVES),
             "modos": MODOS,
             "itens": self.listar(),
         }
@@ -120,6 +120,7 @@ class Api:
         o = self.opcoes
         return {
             "modo": o.modo if o.modo in MODOS else "comprimir",
+            "nivel_maximo": o.nivel_maximo if o.nivel_maximo in NIVEIS_DE_CORTE else "leve",
             "usar_margem": o.usar_margem,
             "fixar_anotacoes": o.fixar_anotacoes,
             "modelo_nome": o.modelo_nome,
@@ -143,6 +144,8 @@ class Api:
             o.pasta_destino = str(novas["pasta_destino"] or "")
         if novas.get("modo") in MODOS:
             o.modo = novas["modo"]
+        if novas.get("nivel_maximo") in NIVEIS_DE_CORTE:
+            o.nivel_maximo = novas["nivel_maximo"]
         if novas.get("tema") in ("claro", "escuro", "sistema"):
             o.tema = novas["tema"]
         if novas.get("tamanho_texto") in TAMANHOS_TEXTO:
@@ -305,6 +308,7 @@ class Api:
         fila = self._mp.Queue()
         opcoes = {
             "modo": self.opcoes.modo if self.opcoes.modo in MODOS else "comprimir",
+            "nivel_maximo": self.opcoes.nivel_maximo if self.opcoes.nivel_maximo in NIVEIS_DE_CORTE else "leve",
             "usar_margem": self.opcoes.usar_margem,
             "fixar_anotacoes": self.opcoes.fixar_anotacoes,
             "modelo_nome": self.opcoes.modelo_nome,

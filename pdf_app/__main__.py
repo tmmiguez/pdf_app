@@ -26,7 +26,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--modo", choices=list(MODOS), default="comprimir",
-        help="comprimir (divide só se precisar), dividir (sem comprimir) ou comprimir_dividir (compressão leve + divisão)",
+        help="comprimir (divide só se precisar), dividir (sem comprimir) ou comprimir_dividir (compressão até --nivel-maximo + divisão)",
+    )
+    p.add_argument(
+        "--nivel-maximo", default="leve", choices=["leve", "médio", "forte", "máximo"],
+        help="no modo comprimir_dividir: nível mais forte de compressão antes de dividir (padrão: leve)",
     )
     p.add_argument("--limite", type=float, default=None, help="outro tamanho máximo, em MB (opcional)")
     args = p.parse_args(argv)
@@ -41,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             limite_mb=args.limite,
             fixar_anotacoes=not args.nao_fixar,
             modo=args.modo,
+            nivel_maximo=args.nivel_maximo,
         )
     except Exception as e:  # noqa: BLE001
         log.error("Falha: %s", e)
