@@ -42,6 +42,10 @@ NIVEIS: tuple[Nivel, ...] = (
 # Não descemos abaixo de 100 DPI para manter o texto legível. Se nem assim
 # couber no limite, o caminho é dividir o arquivo em partes.
 
+# Modo "Comprimir e dividir": só a otimização sem perda e o nível leve, para preservar a
+# qualidade; o que ainda não couber é dividido em partes.
+NIVEIS_LEVES: tuple[Nivel, ...] = NIVEIS[:2]
+
 
 def _opcoes(nivel: Nivel) -> pymupdf.mupdf.PdfImageRewriterOptions:
     """Opções do MuPDF para reamostrar imagens com interpolação bicúbica.
@@ -136,10 +140,12 @@ def comprimir(
     limite_mb: float = LIMITE_PADRAO_MB,
     pasta_saida: Path | None = None,
     fixar_anotacoes: bool = True,
+    niveis: tuple[Nivel, ...] = NIVEIS,
 ) -> ResultadoCompressao:
     """Comprime `origem` até ficar abaixo de `limite_mb`, se possível.
 
     fixar_anotacoes: desenha assinaturas e anotações na página (ver fixar_na_pagina).
+    niveis: níveis a tentar, do mais leve ao mais forte (padrão: todos).
     """
     log = get_logger()
     origem = Path(origem)
@@ -179,11 +185,11 @@ def comprimir(
     melhor: tuple[str, int] | None = None
 
     try:
-        for i, nivel in enumerate(NIVEIS, start=1):
+        for i, nivel in enumerate(niveis, start=1):
             descricao = (
-                f"nível {i}/{len(NIVEIS)} ({nivel.nome})"
+                f"nível {i}/{len(niveis)} ({nivel.nome})"
                 if nivel.dpi is None
-                else f"nível {i}/{len(NIVEIS)} ({nivel.nome}: {nivel.dpi} DPI, qualidade {nivel.qualidade})"
+                else f"nível {i}/{len(niveis)} ({nivel.nome}: {nivel.dpi} DPI, qualidade {nivel.qualidade})"
             )
             log.info("Tentando %s...", descricao)
             t0 = time.perf_counter()
@@ -213,7 +219,7 @@ def comprimir(
         return ResultadoCompressao(origem, tamanho_original, None, tamanho_original, None, False, tentativas)
 
     log.warning(
-        "Nem o nível mais forte ficou abaixo do limite. Melhor resultado: %s (nível '%s'). "
+        "Nem o nível mais forte tentado ficou abaixo do limite. Melhor resultado: %s (nível '%s'). "
         "Será preciso dividir o arquivo.",
         formatar_tamanho(melhor[1]),
         melhor[0],

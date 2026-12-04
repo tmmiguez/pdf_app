@@ -357,3 +357,7 @@ h3 { font: 600 14px/1.3 var(--fonte-titulo); margin: 0; }
 .sem-arquivos .soltar-dica { display: block; }
 .soltar-dica { display: none; color: var(--texto-fraco); font-size: 12px; max-width: 360px; }
 .sem-arquivos .cabecalho-lista, .sem-arquivos .lista { display: none !important; }
+
+/* modo: comprimir | dividir | comprimir e dividir */
+.segmentado.modos button { flex: 1 1 auto; padding: 0 8px; white-space: nowrap; }
+#modo-desc { margin-top: -2px; }

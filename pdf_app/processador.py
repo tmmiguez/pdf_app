@@ -1,4 +1,10 @@
-"""Fluxo completo: comprime e, se não couber no limite, divide em partes."""
+"""Fluxo completo, conforme o modo escolhido:
+
+    comprimir          comprime (todos os níveis) e, se ainda não couber, divide em partes
+    dividir            só divide em partes, sem mexer nas imagens
+    comprimir_dividir  compressão leve (sem perda + 200 DPI) e divide o que não couber,
+                       preservando a qualidade
+"""
 
 from __future__ import annotations
 
@@ -7,10 +13,47 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .compressor import LIMITE_COM_MARGEM_MB, LIMITE_PADRAO_MB, ResultadoCompressao, comprimir
+import pymupdf
+
+from .compressor import (
+    LIMITE_COM_MARGEM_MB,
+    LIMITE_PADRAO_MB,
+    NIVEIS,
+    NIVEIS_LEVES,
+    ResultadoCompressao,
+    comprimir,
+)
 from .divisor import ResultadoDivisao, dividir
 from .log import formatar_tamanho, get_logger
 from .nomes import MODELO_PADRAO, validar
+
+MODOS: dict[str, str] = {
+    "comprimir": "Comprimir (divide só se precisar)",
+    "dividir": "Apenas dividir",
+    "comprimir_dividir": "Comprimir (leve) e dividir",
+}
+MODO_PADRAO = "comprimir"
+
+
+def _sem_compressao(origem: Path, alvo_mb: float) -> ResultadoCompressao:
+    """Modo "Apenas dividir": confere o arquivo e o tamanho, sem comprimir nada."""
+    log = get_logger()
+    limite = int(alvo_mb * 1_000_000)
+    tamanho = origem.stat().st_size
+    log.info("Arquivo: %s", origem)
+    log.info("Tamanho: %s (máximo por arquivo: %s)", formatar_tamanho(tamanho), formatar_tamanho(limite))
+    try:
+        doc = pymupdf.open(origem)
+    except Exception:  # noqa: BLE001
+        raise ValueError("Não foi possível abrir o PDF. O arquivo pode estar corrompido ou não ser um PDF.") from None
+    with doc:
+        if doc.needs_pass:
+            raise ValueError("O PDF está protegido por senha.")
+        log.info("Páginas: %d", doc.page_count)
+    cabe = tamanho <= limite
+    if cabe:
+        log.info("O arquivo já está abaixo do limite. Não é preciso dividir.")
+    return ResultadoCompressao(origem, tamanho, None, tamanho, None, cabe)
 
 
 @dataclass
@@ -32,20 +75,25 @@ def processar(
     limite_mb: float | None = None,
     modelo_nome: str = MODELO_PADRAO,
     fixar_anotacoes: bool = True,
+    modo: str = MODO_PADRAO,
 ) -> ResultadoFinal:
     """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
     sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
     de forma diferente, por isso a margem vem ligada por padrão.
 
     limite_mb: substitui os valores acima (usado nos testes e na linha de comando).
+    modo: "comprimir", "dividir" ou "comprimir_dividir" (ver MODOS).
     """
     log = get_logger()
+    if modo not in MODOS:
+        raise ValueError(f"Modo desconhecido: {modo}")
     origem = Path(origem)
     modelo_nome = validar(modelo_nome)  # falha cedo, antes de comprimir
     alvo_mb = limite_mb if limite_mb is not None else tamanho_maximo_mb(usar_margem)
     inicio = time.perf_counter()
     log.info("=" * 70)
     log.info("Início do processamento")
+    log.info("Modo: %s", MODOS[modo])
     if limite_mb is None:
         log.info(
             "Margem de segurança: %s; tamanho máximo dos arquivos gerados: %s bytes",
@@ -63,7 +111,11 @@ def processar(
             pasta_saida.mkdir(parents=True, exist_ok=True)
     log.info("Pasta de destino: %s", pasta_saida or f"a mesma do arquivo ({origem.parent})")
 
-    rc = comprimir(origem, alvo_mb, pasta_saida, fixar_anotacoes=fixar_anotacoes)
+    if modo == "dividir":
+        rc = _sem_compressao(origem, alvo_mb)
+    else:
+        niveis = NIVEIS_LEVES if modo == "comprimir_dividir" else NIVEIS
+        rc = comprimir(origem, alvo_mb, pasta_saida, fixar_anotacoes=fixar_anotacoes, niveis=niveis)
 
     if rc.abaixo_do_limite:
         rd = None

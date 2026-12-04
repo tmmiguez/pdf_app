@@ -21,8 +21,9 @@ from pathlib import Path
 import pymupdf
 
 from . import __version__, config
-from .compressor import NIVEIS
+from .compressor import NIVEIS, NIVEIS_LEVES
 from .nomes import PRESETS, ModeloInvalido, exemplo, validar
+from .processador import MODOS
 from .trabalho import executar
 
 PASTA_UI = Path(__file__).with_name("ui")
@@ -110,12 +111,15 @@ class Api:
             "niveis": [
                 {"nome": n.nome, "dpi": n.dpi, "qualidade": n.qualidade} for n in NIVEIS
             ],
+            "niveis_leves": len(NIVEIS_LEVES),
+            "modos": MODOS,
             "itens": self.listar(),
         }
 
     def _opcoes_publicas(self) -> dict:
         o = self.opcoes
         return {
+            "modo": o.modo if o.modo in MODOS else "comprimir",
             "usar_margem": o.usar_margem,
             "fixar_anotacoes": o.fixar_anotacoes,
             "modelo_nome": o.modelo_nome,
@@ -137,6 +141,8 @@ class Api:
                 setattr(o, chave, bool(novas[chave]))
         if "pasta_destino" in novas:
             o.pasta_destino = str(novas["pasta_destino"] or "")
+        if novas.get("modo") in MODOS:
+            o.modo = novas["modo"]
         if novas.get("tema") in ("claro", "escuro", "sistema"):
             o.tema = novas["tema"]
         if novas.get("tamanho_texto") in TAMANHOS_TEXTO:
@@ -254,7 +260,7 @@ class Api:
             if self.rodando:
                 return {"ok": True}
             if not any(self.itens[i].situacao == "fila" for i in self._ordem):
-                return {"ok": False, "erro": "Adicione PDFs antes de comprimir."}
+                return {"ok": False, "erro": "Adicione PDFs antes de começar."}
             self.rodando = True
         threading.Thread(target=self._rodar_fila, daemon=True).start()
         return {"ok": True}
@@ -298,6 +304,7 @@ class Api:
     def _processar_um(self, item: Item) -> dict:
         fila = self._mp.Queue()
         opcoes = {
+            "modo": self.opcoes.modo if self.opcoes.modo in MODOS else "comprimir",
             "usar_margem": self.opcoes.usar_margem,
             "fixar_anotacoes": self.opcoes.fixar_anotacoes,
             "modelo_nome": self.opcoes.modelo_nome,

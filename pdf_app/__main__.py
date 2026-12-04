@@ -1,6 +1,6 @@
 """Uso pela linha de comando (útil para testes):
 
-    python -m pdf_app arquivo.pdf [--sem-margem] [--limite MB]
+    python -m pdf_app arquivo.pdf [--modo dividir] [--sem-margem] [--limite MB]
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from .log import configurar_log
-from .processador import processar
+from .processador import MODOS, processar
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,6 +24,10 @@ def main(argv: list[str] | None = None) -> int:
         "--nao-fixar", action="store_true",
         help="não desenha assinaturas e carimbos na página (padrão: desenha, como imprimir em PDF)",
     )
+    p.add_argument(
+        "--modo", choices=list(MODOS), default="comprimir",
+        help="comprimir (divide só se precisar), dividir (sem comprimir) ou comprimir_dividir (compressão leve + divisão)",
+    )
     p.add_argument("--limite", type=float, default=None, help="outro tamanho máximo, em MB (opcional)")
     args = p.parse_args(argv)
 
@@ -36,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
             usar_margem=not args.sem_margem,
             limite_mb=args.limite,
             fixar_anotacoes=not args.nao_fixar,
+            modo=args.modo,
         )
     except Exception as e:  # noqa: BLE001
         log.error("Falha: %s", e)
