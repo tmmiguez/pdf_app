@@ -37,7 +37,7 @@
           <strong>Arraste PDFs ou uma pasta para cá</strong>
           <span>ou <u>selecione arquivos</u> no computador</span>
         </div>
-        <div class="soltar-dica">Você pode colocar vários PDFs de uma vez. Eles são comprimidos um depois do outro.</div>
+        <div class="soltar-dica">Você pode colocar vários PDFs de uma vez. Eles são processados um depois do outro.</div>
       </div>
 
       <div class="cabecalho-lista">
@@ -60,10 +60,26 @@
           <h3>Configuração</h3>
         </div>
         <div class="card-corpo opcoes">
+          <div class="campo">
+            <div class="opcao-titulo">O que fazer</div>
+            <div class="segmentado largo modos" role="radiogroup" aria-label="Modo">
+              <button data-modo="comprimir" role="radio">Comprimir</button>
+              <button data-modo="dividir" role="radio">Dividir</button>
+              <button data-modo="comprimir_dividir" role="radio">Comprimir e dividir</button>
+            </div>
+            <div id="modo-desc" class="opcao-desc"></div>
+            <div id="campo-nivel" class="campo-nivel" hidden>
+              <label for="nivel-maximo" class="opcao-titulo">Comprimir até o nível</label>
+              <select id="nivel-maximo" class="entrada"></select>
+            </div>
+          </div>
+
+          <div class="separador"></div>
+
           <label class="opcao">
             <div>
               <div class="opcao-titulo">Margem de segurança</div>
-              <div class="opcao-desc">Arquivos de até <b>9,5 MB</b> em vez de 10 MB. Alguns sistemas contam o tamanho para mais.</div>
+              <div class="opcao-desc">Arquivos (e cada parte) de até <b>9,5 MB</b> em vez de 10 MB. Alguns sistemas contam o tamanho para mais.</div>
             </div>
             <button class="switch" role="switch" data-opcao="usar_margem" aria-label="Margem de segurança"><span></span></button>
           </label>
@@ -102,11 +118,11 @@
 
       <details class="card como" open>
         <summary class="card-cabecalho">
-          <h3>Como a compressão funciona</h3>
+          <h3 id="como-titulo">Como a compressão funciona</h3>
           <svg class="seta" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
         <div class="card-corpo">
-          <p class="texto-suave">O app testa níveis do mais leve ao mais forte e <b>para no primeiro</b> que deixa o arquivo abaixo do limite. Cada nível parte do original, então a qualidade não se perde em camadas.</p>
+          <p class="texto-suave" id="como-texto"></p>
           <ol id="etapas" class="etapas"></ol>
           <p class="texto-suave pequeno">O original nunca é alterado. PDFs que já cabem no limite não são mexidos.</p>
         </div>

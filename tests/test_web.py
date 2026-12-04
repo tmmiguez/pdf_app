@@ -112,3 +112,19 @@ def test_dimensoes_das_paginas(api, pdf_escaneado):
     api.adicionar([str(pdf)])
     r = api.dimensoes(str(pdf))
     assert r["ok"] and len(r["paginas"]) == 3 and all(w > 0 and h > 0 for w, h in r["paginas"])
+
+
+def test_modo_padrao_e_persistido(api):
+    e = api.estado_inicial()
+    assert e["opcoes"]["modo"] == "comprimir"
+    assert set(e["modos"]) == {"comprimir", "dividir", "comprimir_dividir"}
+    assert api.salvar_opcoes({"modo": "dividir"})["modo"] == "dividir"
+    assert api.salvar_opcoes({"modo": "xyz"})["modo"] == "dividir"  # valor inválido é ignorado
+    assert Api().opcoes.modo == "dividir"
+
+
+def test_nivel_maximo_persistido(api):
+    assert api.estado_inicial()["opcoes"]["nivel_maximo"] == "leve"
+    assert api.salvar_opcoes({"nivel_maximo": "forte"})["nivel_maximo"] == "forte"
+    assert api.salvar_opcoes({"nivel_maximo": "sem perda"})["nivel_maximo"] == "forte"  # não é escolha válida
+    assert Api().opcoes.nivel_maximo == "forte"
