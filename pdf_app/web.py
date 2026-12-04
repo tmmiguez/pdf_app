@@ -434,6 +434,9 @@ def _ligar_arrastar_e_soltar(janela, api: Api) -> None:
     janela.dom.document.events.drop += DOMEventHandler(ao_soltar, True, True)
 
 
+janela_abriu = False  # a janela nova chegou a aparecer (app.py não deve abrir a clássica)
+
+
 def main() -> None:
     # O PyMuPDF (pesado) carrega em segundo plano enquanto a janela abre, em vez de antes dela.
     threading.Thread(target=_mupdf.carregar, name="carregar-pymupdf", daemon=True).start()
@@ -481,6 +484,8 @@ def main() -> None:
     iniciais = [a for a in sys.argv[1:] if a.lower().endswith(".pdf")]
 
     def ao_carregar():
+        global janela_abriu
+        janela_abriu = True
         _ligar_arrastar_e_soltar(janela, api)
         if iniciais:
             api.adicionar(iniciais)

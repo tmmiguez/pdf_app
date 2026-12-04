@@ -12,6 +12,7 @@ import itertools
 import logging
 import multiprocessing
 import os
+import re
 import queue
 import subprocess
 import sys
@@ -119,6 +120,15 @@ def _pdfs_de(caminhos: list[str]) -> tuple[list[Path], int]:
     return pdfs, ignorados
 
 
+_FORMATO_GEOMETRIA = re.compile(r"\d+x\d+([+-]-?\d+[+-]-?\d+)?")
+
+
+def _geometria_valida(texto: str) -> str:
+    """Tamanho salvo pela janela clássica ("900x720+10+10"); o resto (ex.: "web:1936x1048",
+    gravado pela interface nova) é ignorado e a janela abre no tamanho padrão."""
+    return texto if _FORMATO_GEOMETRIA.fullmatch(texto or "") else "900x720"
+
+
 class App:
     def __init__(self, raiz: tk.Tk, arquivos_iniciais: list[Path] | None = None):
         self.raiz = raiz
@@ -132,7 +142,7 @@ class App:
         self.opcoes = config.carregar()
 
         raiz.title(f"Compressor de PDF {__version__}")
-        raiz.geometry(self.opcoes.geometria or "900x720")
+        raiz.geometry(_geometria_valida(self.opcoes.geometria))
         raiz.minsize(700, 600)
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 

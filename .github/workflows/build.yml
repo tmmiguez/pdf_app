@@ -56,6 +56,36 @@ jobs:
           Compress-Archive -Path dist/CompressorPDF -DestinationPath dist/CompressorPDF-portatil.zip
           Get-Item dist/CompressorPDF-Instalador.exe, dist/CompressorPDF-portatil.zip | Select-Object Name, Length
 
+      # Simula o zip baixado da internet e extraído pelo Windows: todos os arquivos com a
+      # marca "veio da internet". Antes da 0.6.1 isso impedia a interface nova de abrir.
+      - name: Testar a interface nova (instalada e portátil baixada)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          function Verificar($exe, $saida) {
+            $p = Start-Process $exe -ArgumentList "--verificar-interface", $saida -Wait -PassThru
+            Write-Host "--- $exe (código $($p.ExitCode))"
+            Get-Content $saida | Write-Host
+            return $p.ExitCode
+          }
+          if ((Verificar "dist/CompressorPDF/CompressorPDF.exe" "$env:RUNNER_TEMP/instalada.txt") -ne 0) {
+            throw "A interface nova não carrega no programa instalado"
+          }
+          $pasta = "$env:RUNNER_TEMP/portatil"
+          Expand-Archive dist/CompressorPDF-portatil.zip -DestinationPath $pasta -Force
+          # O próprio .exe fica sem a marca: com ela, o Windows mostraria um aviso e o teste travaria.
+          Get-ChildItem $pasta -Recurse -File | Where-Object Name -ne "CompressorPDF.exe" | ForEach-Object {
+            Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          }
+          $exe = "$pasta/CompressorPDF/CompressorPDF.exe"
+          $env:PDF_APP_SEM_DESBLOQUEIO = "1"
+          $sem = Verificar $exe "$env:RUNNER_TEMP/sem-correcao.txt"
+          Write-Host "Sem a correção (só informativo): código $sem"
+          Remove-Item Env:PDF_APP_SEM_DESBLOQUEIO
+          if ((Verificar $exe "$env:RUNNER_TEMP/portatil.txt") -ne 0) {
+            throw "A interface nova não carrega na versão portátil baixada"
+          }
+
       - name: Testar se o programa abre
         continue-on-error: true  # o servidor do GitHub nem sempre tem tela para a janela
         shell: pwsh
