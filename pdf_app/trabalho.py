@@ -11,7 +11,7 @@ import logging
 import re
 from pathlib import Path
 
-import pymupdf
+from ._mupdf import pymupdf  # carregado no primeiro uso
 
 from .compressor import NIVEIS
 from .config import caminho_log

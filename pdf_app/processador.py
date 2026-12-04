@@ -13,8 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import pymupdf
-
+from ._mupdf import pymupdf  # carregado no primeiro uso
 from .compressor import (
     LIMITE_COM_MARGEM_MB,
     LIMITE_PADRAO_MB,
