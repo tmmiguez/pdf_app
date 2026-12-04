@@ -63,7 +63,7 @@ def _paginas(caminho: Path) -> int:
 
 
 def executar(item_id: str, arquivo: Path, opcoes: dict, fila) -> None:
-    """Ponto de entrada do processo de trabalho. `opcoes`: usar_margem, fixar_anotacoes,
+    """Ponto de entrada do processo de trabalho. `opcoes`: modo, usar_margem, fixar_anotacoes,
     modelo_nome, pasta_destino (str ou None)."""
     arquivo = Path(arquivo)
     pasta_destino = Path(opcoes["pasta_destino"]) if opcoes.get("pasta_destino") else None
@@ -76,6 +76,8 @@ def executar(item_id: str, arquivo: Path, opcoes: dict, fila) -> None:
             modelo_nome=opcoes.get("modelo_nome") or "{nome}_parte{parte}de{total}",
             pasta_saida=pasta_destino,
             fixar_anotacoes=opcoes.get("fixar_anotacoes", True),
+            modo=opcoes.get("modo") or "comprimir",
+            nivel_maximo=opcoes.get("nivel_maximo") or "leve",
         )
         arquivos = [
             {"caminho": str(a), "nome": a.name, "tamanho": a.stat().st_size, "paginas": _paginas(a)}
@@ -92,6 +94,7 @@ def executar(item_id: str, arquivo: Path, opcoes: dict, fila) -> None:
             "id": item_id,
             "ok": True,
             "situacao": situacao,
+            "modo": opcoes.get("modo") or "comprimir",
             "nivel": r.compressao.nivel,
             "tamanho_original": r.compressao.tamanho_original,
             "tamanho_final": sum(a["tamanho"] for a in arquivos),

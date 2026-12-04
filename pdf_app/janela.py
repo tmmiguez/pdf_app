@@ -24,7 +24,7 @@ from tkinter.scrolledtext import ScrolledText
 from . import __version__, config
 from .log import _DATA, _FORMATO, configurar_log, formatar_tamanho, get_logger
 from .nomes import PRESETS, ModeloInvalido, exemplo, validar
-from .processador import processar
+from .processador import MODOS, processar
 
 try:  # arrastar e soltar (opcional: sem a biblioteca, o app funciona sem esse recurso)
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -52,7 +52,9 @@ class _FilaHandler(logging.Handler):
 
 
 def _executar(
-    arquivo: Path, usar_margem: bool, fixar_anotacoes: bool, modelo_nome: str, pasta_destino: Path | None, fila
+    arquivo: Path, usar_margem: bool, fixar_anotacoes: bool, modelo_nome: str, pasta_destino: Path | None, fila,
+    modo: str = "comprimir",
+    nivel_maximo: str = "leve",
 ) -> None:
     """Processa UM arquivo, em um processo separado.
 
@@ -71,6 +73,8 @@ def _executar(
             modelo_nome=modelo_nome,
             pasta_saida=pasta_destino,
             fixar_anotacoes=fixar_anotacoes,
+            modo=modo,
+            nivel_maximo=nivel_maximo,
         )
         if r.divisao:
             resumo = f"Dividido em {len(r.arquivos)} partes"
@@ -195,6 +199,14 @@ class App:
 
         caixas = ttk.Frame(quadro)
         caixas.grid(row=0, column=0, columnspan=3, sticky="w")
+        modos = ttk.Frame(caixas)
+        modos.pack(anchor="w", pady=(0, 6))
+        ttk.Label(modos, text="O que fazer:").pack(side="left")
+        self.var_modo = tk.StringVar(value=self.opcoes.modo if self.opcoes.modo in MODOS else "comprimir")
+        for valor, rotulo in MODOS.items():
+            ttk.Radiobutton(
+                modos, text=rotulo, value=valor, variable=self.var_modo, command=self._salvar_opcoes
+            ).pack(side="left", padx=(6, 0))
         self.var_margem = tk.BooleanVar(value=self.opcoes.usar_margem)
         ttk.Checkbutton(
             caixas,
@@ -396,6 +408,8 @@ class App:
                 self.var_modelo.get(),
                 self._pasta_destino(),
                 self.fila,
+                self.var_modo.get(),
+                self.opcoes.nivel_maximo,
             ),
             daemon=True,
         )
@@ -487,6 +501,7 @@ class App:
     def _salvar_opcoes(self) -> None:
         if not hasattr(self, "var_destino"):
             return  # ainda montando a janela
+        self.opcoes.modo = self.var_modo.get()
         self.opcoes.usar_margem = bool(self.var_margem.get())
         self.opcoes.fixar_anotacoes = bool(self.var_fixar.get())
         self.opcoes.usar_pasta_destino = bool(self.var_usar_destino.get())

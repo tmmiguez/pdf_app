@@ -13,6 +13,8 @@ from .nomes import MODELO_PADRAO
 
 @dataclass
 class Opcoes:
+    modo: str = "comprimir"  # comprimir | dividir | comprimir_dividir
+    nivel_maximo: str = "leve"  # modo comprimir_dividir: leve | médio | forte | máximo
     usar_margem: bool = True
     fixar_anotacoes: bool = True  # assinaturas e carimbos desenhados na página
     modelo_nome: str = MODELO_PADRAO
