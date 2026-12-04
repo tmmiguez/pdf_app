@@ -26,6 +26,11 @@ recusado. Com a opção desligada, o máximo é 10.000.000 bytes.
    separa em partes de páginas consecutivas, no menor número possível de partes, com
    tamanhos equilibrados e todas abaixo do limite (`Processo_parte1de3.pdf`, ...).
 
+   Em processos do **SEI**, a opção **Manter documentos do SEI inteiros** (ligada por padrão)
+   lê o número do documento no rodapé de cada página, como `Petição Inicial (7176197)`, e
+   evita cortar um documento entre duas partes. É uma preferência: um documento maior que o
+   limite é repartido, e se o PDF não tiver esse rodapé a divisão segue página a página.
+
 3. **Mantém assinaturas visíveis**: assinaturas eletrônicas, carimbos e outras anotações são
    desenhados no conteúdo da página, como faz o "Imprimir > Salvar como PDF" do Chrome. Assim
    continuam aparecendo em qualquer leitor e em cada parte de um arquivo dividido. A validade

@@ -24,6 +24,7 @@ def test_estado_inicial_traz_opcoes_presets_e_niveis(api):
     e = api.estado_inicial()
     assert e["opcoes"]["usar_margem"] is True
     assert e["opcoes"]["fixar_anotacoes"] is True
+    assert e["opcoes"]["manter_documentos"] is True
     assert e["opcoes"]["tema"] == "sistema"
     assert len(e["niveis"]) == 5 and e["niveis"][0]["dpi"] is None
     assert e["presets"]
