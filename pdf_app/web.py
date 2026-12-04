@@ -124,6 +124,7 @@ class Api:
             "nivel_maximo": o.nivel_maximo if o.nivel_maximo in NIVEIS_DE_CORTE else "leve",
             "usar_margem": o.usar_margem,
             "fixar_anotacoes": o.fixar_anotacoes,
+            "manter_documentos": o.manter_documentos,
             "modelo_nome": o.modelo_nome,
             "usar_pasta_destino": o.usar_pasta_destino,
             "pasta_destino": o.pasta_destino,
@@ -138,7 +139,7 @@ class Api:
     # ------------------------------------------------------------ opções
     def salvar_opcoes(self, novas: dict) -> dict:
         o = self.opcoes
-        for chave in ("usar_margem", "fixar_anotacoes", "usar_pasta_destino"):
+        for chave in ("usar_margem", "fixar_anotacoes", "manter_documentos", "usar_pasta_destino"):
             if chave in novas:
                 setattr(o, chave, bool(novas[chave]))
         if "pasta_destino" in novas:
@@ -312,6 +313,7 @@ class Api:
             "nivel_maximo": self.opcoes.nivel_maximo if self.opcoes.nivel_maximo in NIVEIS_DE_CORTE else "leve",
             "usar_margem": self.opcoes.usar_margem,
             "fixar_anotacoes": self.opcoes.fixar_anotacoes,
+            "manter_documentos": self.opcoes.manter_documentos,
             "modelo_nome": self.opcoes.modelo_nome,
             "pasta_destino": self.opcoes.pasta_destino if self.opcoes.usar_pasta_destino else None,
         }

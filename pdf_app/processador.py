@@ -77,6 +77,7 @@ def processar(
     fixar_anotacoes: bool = True,
     modo: str = MODO_PADRAO,
     nivel_maximo: str = NIVEL_MAXIMO_PADRAO,
+    manter_documentos: bool = False,
 ) -> ResultadoFinal:
     """usar_margem: com margem, os arquivos gerados ficam com até 9.500.000 bytes;
     sem margem, até 10.000.000 bytes. Alguns sistemas dos tribunais contam o tamanho
@@ -85,6 +86,8 @@ def processar(
     limite_mb: substitui os valores acima (usado nos testes e na linha de comando).
     modo: "comprimir", "dividir" ou "comprimir_dividir" (ver MODOS).
     nivel_maximo: no modo "comprimir_dividir", o nível mais forte a tentar antes de dividir.
+    manter_documentos: ao dividir um processo do SEI, tenta manter cada documento inteiro
+    numa parte (preferência: se não der, divide página a página).
     """
     log = get_logger()
     if modo not in MODOS:
@@ -138,7 +141,7 @@ def processar(
         log.info("Passando para a divisão do arquivo.")
         base = rc.saida or origem
         rd = dividir(base, alvo_mb, nome_base=origem, pasta_saida=pasta_saida, modelo_nome=modelo_nome,
-                    fixar_anotacoes=fixar_anotacoes)
+                    fixar_anotacoes=fixar_anotacoes, manter_documentos=manter_documentos)
         if rc.saida:
             rc.saida.unlink(missing_ok=True)  # o arquivo comprimido intermediário não é mais necessário
         arquivos = rd.partes

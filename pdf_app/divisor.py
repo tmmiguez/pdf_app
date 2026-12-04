@@ -7,6 +7,11 @@ Estratégia:
      fique o menor possível (partes equilibradas, ordem das páginas preservada).
   4. Salva e confere o tamanho real de cada parte. Se alguma passar do limite,
      tenta de novo com uma parte a mais.
+
+Com `manter_documentos` (processos do SEI), as unidades da divisão são os documentos
+do processo em vez das páginas, para que cada documento fique inteiro numa parte.
+Um documento maior que o limite é dividido entre partes, página a página. Se não
+for possível (ou o PDF não for do SEI), a divisão segue página a página, como sempre.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from ._mupdf import pymupdf  # carregado no primeiro uso
 
 from .log import formatar_tamanho, get_logger
 from .nomes import MODELO_PADRAO, ModeloInvalido, renderizar, validar
+from .sei import DocumentoSei, detectar_documentos
 
 MB = 1_000_000
 MARGEM = 0.97  # mira um pouco abaixo do limite, porque o peso por página é estimado
@@ -73,6 +79,26 @@ def _dividir_equilibrado(pesos: list[int], n: int) -> list[tuple[int, int]]:
     return _agrupar(pesos, lo)
 
 
+def _unidades_por_documento(
+    documentos: list[DocumentoSei], pesos: list[int], capacidade: float
+) -> list[tuple[int, int]]:
+    """Faixas de páginas (índices a partir de 0) que não devem ser separadas: cada documento
+    inteiro, ou página a página quando o documento sozinho passa da `capacidade`."""
+    unidades = []
+    for d in documentos:
+        if sum(pesos[d.inicio : d.fim + 1]) > capacidade:
+            unidades.extend((i, i) for i in range(d.inicio, d.fim + 1))
+        else:
+            unidades.append((d.inicio, d.fim))
+    return unidades
+
+
+def _dividir_unidades(pesos: list[int], unidades: list[tuple[int, int]], n: int) -> list[tuple[int, int]]:
+    """Como `_dividir_equilibrado`, mas sem separar as páginas de uma mesma unidade."""
+    pesos_unidades = [sum(pesos[a : b + 1]) for a, b in unidades]
+    return [(unidades[a][0], unidades[b][1]) for a, b in _dividir_equilibrado(pesos_unidades, n)]
+
+
 def nome_parte(
     origem: Path,
     i: int,
@@ -92,11 +118,14 @@ def dividir(
     pasta_saida: Path | None = None,
     modelo_nome: str = MODELO_PADRAO,
     fixar_anotacoes: bool = True,
+    manter_documentos: bool = False,
 ) -> ResultadoDivisao:
     """Divide `arquivo` em partes de até `limite_mb`.
 
     nome_base: arquivo cujo nome será usado nas partes (ex.: o PDF original do usuário,
     quando `arquivo` é a versão comprimida).
+    manter_documentos: em processos do SEI, tenta manter cada documento inteiro numa parte.
+    É só uma preferência: se não der, divide página a página.
     """
     log = get_logger()
     modelo_nome = validar(modelo_nome)
@@ -125,8 +154,28 @@ def dividir(
         escala = tamanho / sum(pesos)
         pedidas = max(2, math.ceil(tamanho / (limite * MARGEM)))
 
-        while pedidas <= total_paginas:
-            grupos = _dividir_equilibrado(pesos, pedidas)
+        unidades = None
+        if manter_documentos:
+            unidades = _unidades_sei(doc, pesos, limite * MARGEM / escala)
+
+        tentados: set[tuple[tuple[int, int], ...]] = set()
+        while True:
+            if unidades is not None and pedidas > len(unidades):
+                log.info(
+                    "Não foi possível manter os documentos do SEI inteiros. Dividindo página a página."
+                )
+                unidades = None
+                pedidas = max(2, math.ceil(tamanho / (limite * MARGEM)))
+            if unidades is None and pedidas > total_paginas:
+                break
+            if unidades is not None:
+                grupos = _dividir_unidades(pesos, unidades, pedidas)
+            else:
+                grupos = _dividir_equilibrado(pesos, pedidas)
+            if tuple(grupos) in tentados:  # mesma divisão de antes: já se sabe que não cabe
+                pedidas += 1
+                continue
+            tentados.add(tuple(grupos))
             n = len(grupos)
             estimados = [sum(pesos[a : b + 1]) * escala for a, b in grupos]
             log.info(
@@ -167,3 +216,26 @@ def dividir(
     msg = "Não foi possível dividir o arquivo em partes abaixo do limite."
     log.error(msg)
     raise PaginaGrandeDemais(msg)
+
+
+def _unidades_sei(doc: pymupdf.Document, pesos: list[int], capacidade: float) -> list[tuple[int, int]] | None:
+    """Unidades da divisão por documento do SEI, ou None (com o motivo no log) se não der."""
+    log = get_logger()
+    try:
+        documentos = detectar_documentos(doc)
+    except Exception as e:  # noqa: BLE001 - a detecção nunca deve impedir a divisão
+        log.info("Não foi possível ler os rodapés do SEI (%s). Dividindo página a página.", e)
+        return None
+    if not documentos:
+        log.info("Não foram encontrados documentos do SEI no rodapé das páginas. Dividindo página a página.")
+        return None
+    log.info("Processo do SEI com %d documentos. Tentando manter cada documento inteiro numa parte.",
+             len(documentos))
+    unidades = _unidades_por_documento(documentos, pesos, capacidade)
+    for d in documentos:
+        if (d.inicio, d.fim) not in unidades:
+            log.info(
+                "  O documento %s (%s, págs. %d-%d) sozinho passa do limite e será dividido entre partes.",
+                d.numero, d.nome or "sem nome", d.inicio + 1, d.fim + 1,
+            )
+    return unidades

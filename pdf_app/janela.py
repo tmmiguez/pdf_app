@@ -55,6 +55,7 @@ def _executar(
     arquivo: Path, usar_margem: bool, fixar_anotacoes: bool, modelo_nome: str, pasta_destino: Path | None, fila,
     modo: str = "comprimir",
     nivel_maximo: str = "leve",
+    manter_documentos: bool = True,
 ) -> None:
     """Processa UM arquivo, em um processo separado.
 
@@ -75,6 +76,7 @@ def _executar(
             fixar_anotacoes=fixar_anotacoes,
             modo=modo,
             nivel_maximo=nivel_maximo,
+            manter_documentos=manter_documentos,
         )
         if r.divisao:
             resumo = f"Dividido em {len(r.arquivos)} partes"
@@ -410,6 +412,7 @@ class App:
                 self.fila,
                 self.var_modo.get(),
                 self.opcoes.nivel_maximo,
+                self.opcoes.manter_documentos,
             ),
             daemon=True,
         )

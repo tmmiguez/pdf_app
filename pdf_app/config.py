@@ -17,6 +17,7 @@ class Opcoes:
     nivel_maximo: str = "leve"  # modo comprimir_dividir: leve | médio | forte | máximo
     usar_margem: bool = True
     fixar_anotacoes: bool = True  # assinaturas e carimbos desenhados na página
+    manter_documentos: bool = True  # ao dividir processos do SEI, cada documento numa parte só
     modelo_nome: str = MODELO_PADRAO
     ultima_pasta: str = ""
     usar_pasta_destino: bool = False  # False: salva na pasta de cada PDF

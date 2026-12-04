@@ -32,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
         "--nivel-maximo", default="leve", choices=["leve", "médio", "forte", "máximo"],
         help="no modo comprimir_dividir: nível mais forte de compressão antes de dividir (padrão: leve)",
     )
+    p.add_argument(
+        "--nao-manter-documentos", action="store_true",
+        help="ao dividir um processo do SEI, não tenta manter cada documento inteiro numa parte",
+    )
     p.add_argument("--limite", type=float, default=None, help="outro tamanho máximo, em MB (opcional)")
     args = p.parse_args(argv)
 
@@ -46,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             fixar_anotacoes=not args.nao_fixar,
             modo=args.modo,
             nivel_maximo=args.nivel_maximo,
+            manter_documentos=not args.nao_manter_documentos,
         )
     except Exception as e:  # noqa: BLE001
         log.error("Falha: %s", e)
