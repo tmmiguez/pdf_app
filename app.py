@@ -1,9 +1,12 @@
 """Ponto de entrada do executável (PyInstaller)."""
 
-import multiprocessing
-import sys
 import time
-import traceback
+
+_INICIO = time.perf_counter()
+
+import multiprocessing  # noqa: E402
+import sys  # noqa: E402
+import traceback  # noqa: E402
 
 
 def _anotar_no_log(texto: str) -> None:
@@ -50,7 +53,7 @@ if __name__ == "__main__":
     try:
         from pdf_app import web
 
-        web.main()  # interface nova (WebView2, já incluso no Windows 10/11)
+        web.main(_INICIO)  # interface nova (WebView2, já incluso no Windows 10/11)
     except Exception:  # noqa: BLE001
         if web is not None and web.janela_abriu:
             raise  # a janela nova chegou a abrir: não abre a clássica por cima

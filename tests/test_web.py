@@ -147,3 +147,43 @@ def test_nivel_maximo_persistido(api):
     assert api.salvar_opcoes({"nivel_maximo": "forte"})["nivel_maximo"] == "forte"
     assert api.salvar_opcoes({"nivel_maximo": "sem perda"})["nivel_maximo"] == "forte"  # não é escolha válida
     assert Api().opcoes.nivel_maximo == "forte"
+
+
+def _expostos_ao_javascript(obj, base="", funcoes=None, vistos=None):
+    """Mesma varredura que o pywebview faz na Api para montar `window.pywebview.api`."""
+    import inspect
+
+    funcoes = {} if funcoes is None else funcoes
+    vistos = set() if vistos is None else vistos
+    if id(obj) in vistos:
+        return funcoes
+    vistos.add(id(obj))
+    for nome in dir(obj):
+        if nome.startswith("_"):
+            continue
+        attr = getattr(obj, nome)
+        completo = f"{base}.{nome}" if base else nome
+        if inspect.ismethod(attr) or inspect.isfunction(attr):
+            funcoes[completo] = attr
+        elif inspect.isclass(attr) or (not callable(attr) and hasattr(attr, "__module__")):
+            _expostos_ao_javascript(attr, completo, funcoes, vistos)
+    return funcoes
+
+
+def test_janela_nao_fica_exposta_ao_javascript(api):
+    # Com a janela num atributo público, o pywebview percorria a janela inteira ao abrir
+    # (e esperava até 15 s em cada medida), travando o início.
+    class JanelaFalsa:
+        __module__ = "webview.window"
+
+        @property
+        def width(self):
+            raise AssertionError("o pywebview não deve ler a janela")
+
+        def destroy(self):
+            pass
+
+    api._janela = JanelaFalsa()
+    expostos = _expostos_ao_javascript(api)
+    assert all("." not in nome or nome.startswith("opcoes.") for nome in expostos)
+    assert "estado_inicial" in expostos and "renderizar" in expostos

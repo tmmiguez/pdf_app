@@ -107,6 +107,12 @@ versão nova, aumente esse número.
 Por que não um `.exe` único: nesse formato o Windows extrai o programa inteiro (~150 MB, quase
 tudo PyMuPDF e WebView) para uma pasta temporária a cada abertura, e o antivírus confere tudo
 de novo; era isso que fazia a janela demorar a aparecer. Pelo mesmo motivo, o PyMuPDF só é
-carregado em segundo plano depois que a janela começa a abrir (`pdf_app/_mupdf.py`).
+carregado em segundo plano depois que a interface fica pronta (`pdf_app/_mupdf.py`).
+
+Outros cuidados com a abertura (0.6.2): a janela fica num atributo privado da `Api`
+(`_janela`), porque o pywebview percorre todo atributo público para montar a ponte com o
+JavaScript, e percorrer a janela travava a interface; a retirada da "marca da internet" das
+DLLs (`pdf_app/desbloquear.py`) roda só na primeira abertura de cada versão; e o log anota
+quanto tempo a janela levou para ficar pronta ("Programa aberto ... janela pronta em X s").
 
 Usa [PyMuPDF](https://pymupdf.readthedocs.io/) (licença AGPL).

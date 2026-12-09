@@ -42,6 +42,10 @@ Name: "atalho"; Description: "Criar atalho na Área de Trabalho"; GroupDescripti
 ; Atualização: remove a versão anterior da pasta antes de copiar a nova.
 Type: filesandordirs; Name: "{app}\_internal"
 
+[UninstallDelete]
+; Aviso criado pelo próprio programa na primeira abertura (ver pdf_app/desbloquear.py).
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 Source: "..\dist\CompressorPDF\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
