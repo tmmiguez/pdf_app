@@ -28,11 +28,12 @@ jobs:
       - name: Testes
         run: python -m pytest -q
 
+      # --noupx: DLLs comprimidas com UPX abrem mais devagar e chamam a atenção do antivírus.
       # Modo pasta (--onedir): o programa abre direto, sem extrair ~150 MB para a pasta
       # temporária a cada início (era isso que travava a abertura do .exe único).
       - name: Gerar o programa
         run: >
-          pyinstaller --onedir --windowed --noconfirm --name CompressorPDF
+          pyinstaller --onedir --windowed --noconfirm --noupx --name CompressorPDF
           --collect-all pymupdf --collect-all tkinterdnd2 --collect-all webview
           --add-data "pdf_app/ui;pdf_app/ui" app.py
 

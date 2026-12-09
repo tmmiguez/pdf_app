@@ -92,7 +92,11 @@ class Api:
 
     def __init__(self, enviar=None):
         self._enviar = enviar or (lambda evento: None)
-        self.janela = None
+        # Privado (com "_") de propósito: o pywebview percorre todos os atributos públicos
+        # da Api para montar `window.pywebview.api`. Com a janela pública, ele percorria a
+        # janela inteira (inclusive o formulário do Windows por baixo dela) e esperava até
+        # 15 s em cada medida de tamanho/posição: a interface ficava travada ao abrir.
+        self._janela = None
         self.itens: dict[str, Item] = {}
         self._ordem: list[str] = []
         self._ids = itertools.count(1)
@@ -212,11 +216,11 @@ class Api:
 
     # ------------------------------------------------------------ diálogos
     def escolher_arquivos(self) -> dict:
-        if self.janela is None:
+        if self._janela is None:
             return {"novos": 0, "ignorados": 0}
         import webview
 
-        caminhos = self.janela.create_file_dialog(
+        caminhos = self._janela.create_file_dialog(
             webview.FileDialog.OPEN,
             directory=self.opcoes.ultima_pasta or "",
             allow_multiple=True,
@@ -225,10 +229,10 @@ class Api:
         return self.adicionar(list(caminhos or []))
 
     def escolher_pasta_destino(self) -> dict:
-        if self.janela is not None:
+        if self._janela is not None:
             import webview
 
-            pasta = self.janela.create_file_dialog(
+            pasta = self._janela.create_file_dialog(
                 webview.FileDialog.FOLDER, directory=self.opcoes.pasta_destino or self.opcoes.ultima_pasta or ""
             )
             if pasta:
@@ -437,18 +441,35 @@ def _ligar_arrastar_e_soltar(janela, api: Api) -> None:
 janela_abriu = False  # a janela nova chegou a aparecer (app.py não deve abrir a clássica)
 
 
-def main() -> None:
-    # O PyMuPDF (pesado) carrega em segundo plano enquanto a janela abre, em vez de antes dela.
-    threading.Thread(target=_mupdf.carregar, name="carregar-pymupdf", daemon=True).start()
+def _anotar_abertura(inicio: float | None) -> None:
+    """Escreve no log quanto a janela levou para ficar pronta (para diagnosticar lentidão)."""
+    if inicio is None:
+        return
+    try:
+        import time
+
+        caminho = config.caminho_log()
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with caminho.open("a", encoding="utf-8") as f:
+            f.write(
+                f"{time.strftime('%Y-%m-%d %H:%M:%S')}  INFO     "
+                f"Programa aberto (versão {__version__}): janela pronta em "
+                f"{time.perf_counter() - inicio:.1f} s.\n"
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def main(inicio: float | None = None) -> None:
     import webview
 
     multiprocessing.freeze_support()
     api = Api()
 
     def enviar(evento: dict) -> None:
-        if api.janela is not None:
+        if api._janela is not None:
             try:
-                api.janela.evaluate_js(f"window.app && window.app.evento({json.dumps(evento)})")
+                api._janela.evaluate_js(f"window.app && window.app.evento({json.dumps(evento)})")
             except Exception:  # noqa: BLE001
                 pass
 
@@ -471,7 +492,7 @@ def main() -> None:
         background_color=fundo,
         text_select=False,
     )
-    api.janela = janela
+    api._janela = janela
 
     def ao_fechar():
         try:
@@ -481,6 +502,18 @@ def main() -> None:
             api.encerrar()
 
     janela.events.closing += ao_fechar
+    pronta = threading.Event()
+
+    def ao_ficar_pronta():
+        if pronta.is_set():
+            return
+        pronta.set()
+        _anotar_abertura(inicio)
+        # O PyMuPDF (pesado) carrega em segundo plano só depois que a interface está pronta:
+        # antes, disputava o disco e o antivírus com o WebView2 bem na hora de abrir.
+        threading.Thread(target=_mupdf.carregar, name="carregar-pymupdf", daemon=True).start()
+
+    janela.events.loaded += ao_ficar_pronta
     iniciais = [a for a in sys.argv[1:] if a.lower().endswith(".pdf")]
 
     def ao_carregar():
